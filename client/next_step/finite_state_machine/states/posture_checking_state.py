@@ -1,16 +1,22 @@
 from ..state import State
 from ...posture_analysis.posture_detector import PostureDetector
+from time import monotonic
+
+MESSAGE_STABILITY_SECONDS = 1.0
 
 class PostureCheckingState(State):
     def __init__(self, robot=None):
         super().__init__("posture_checking", robot)
         self.detector = None
         self._last_message = None
+        self._candidate_message = None
+        self._candidate_since = 0.0
 
     def enter(self):
         # At the state entrance, ensure that the robot is immobile
         self.robot.stop()
         self._last_message = None
+        self._candidate_message = None
 
         # Initiate the posture detector
         self.detector = PostureDetector(
@@ -25,19 +31,30 @@ class PostureCheckingState(State):
     def loop(self):
 
         status = self.detector.status() # Dictionary with Present, fresh, error
-        message = None
+        message = status["error"]
 
-        if not status["present"]:
+        if message is None and not status["present"]:
             if status["fresh"]:
-                message = "The user must be on the image."
+                message = (
+                    "No pose detected. Check framing, lighting and camera orientation. "
+                    "Keep the shoulders and hips in view; include the feet for step analysis."
+                )
             else:
-                message = status["error"] or "Waiting for an image."
+                message = "Waiting for an image."
 
-        # print debug log if there's an error message
-        if message is not None and message != self._last_message:
+        if message is None:
+            message = "Pose detected."
+
+        # Brief detection misses must not flood the console with absence messages.
+        # Only the log is debounced: frames, points and stale-result expiry are unchanged.
+        now = monotonic()
+        if message != self._candidate_message:
+            self._candidate_message = message
+            self._candidate_since = now
+        stable = now - self._candidate_since >= MESSAGE_STABILITY_SECONDS
+        if message != self._last_message and (self._last_message is None or status["error"] or stable):
             print(message, flush=True)
-
-        self._last_message = message
+            self._last_message = message
 
     def exit(self):
         # On exit, we stop the robot for now just to test

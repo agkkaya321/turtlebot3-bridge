@@ -1,8 +1,10 @@
 """Test continuous acquisition, presence, and lifecycle without a robot."""
 
 from email.message import Message
+import base64
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 import subprocess
 import sys
 import threading
@@ -139,31 +141,99 @@ class DecoderTests(unittest.TestCase):
             decoder.get_image()
 
 
+@unittest.skipUnless(importlib.util.find_spec("cv2"), "Optional OpenCV dependency is not installed")
+class CallbackTests(unittest.TestCase):
+    def test_detected_landmarks_and_the_matching_image_reach_the_ui(self):
+        import cv2
+        import numpy as np
+
+        detector = PostureDetector("http://localhost:9999")
+        detector.cv2 = cv2
+        detector.ui = Mock()
+        detector._presence = PosePresence()
+        rgb = np.full((24, 32, 3), (240, 30, 15), dtype=np.uint8)
+        output_image = Mock()
+        output_image.numpy_view.return_value = rgb
+        pose = [SimpleNamespace(x=i / 40, y=i / 50, visibility=0.9) for i in range(33)]
+        # Keep low-visibility landmarks unchanged; drawing decides which to show.
+        pose[-1].visibility = 0.1
+
+        detector._on_result(SimpleNamespace(pose_landmarks=[pose]), output_image, 1234000)
+        detector._publish()
+
+        path, packet = detector.ui._post.call_args.args
+        self.assertEqual(path, "/local/posture")
+        self.assertEqual(packet["timestamp_ms"], 1234000)
+        self.assertEqual(len(packet["poses"]), 1)
+        self.assertEqual(len(packet["poses"][0]), 33)
+        self.assertEqual(packet["poses"][0][11], {"x": 11 / 40, "y": 11 / 50, "visibility": 0.9})
+        self.assertEqual(packet["poses"][0][-1]["visibility"], 0.1)
+        jpeg = np.frombuffer(base64.b64decode(packet["image"]), dtype=np.uint8)
+        decoded = cv2.imdecode(jpeg, cv2.IMREAD_COLOR)
+        self.assertEqual(decoded.shape, rgb.shape)
+        np.testing.assert_allclose(decoded[0, 0], (15, 30, 240), atol=3)
+        with patch("time.monotonic", return_value=1234.1):
+            self.assertEqual(detector.status(), {"present": True, "fresh": True, "error": None})
+
+        # An empty result removes the old points instead of keeping a stale pose.
+        detector._on_result(SimpleNamespace(pose_landmarks=[]), output_image, 1234100)
+        detector._publish()
+        self.assertEqual(detector.ui._post.call_args.args[1]["poses"], [])
+        with patch("time.monotonic", return_value=1234.2):
+            self.assertEqual(detector.status(), {"present": False, "fresh": True, "error": None})
+
+
 @patch("builtins.print")
 class PostureStateTests(unittest.TestCase):
     def test_state_keeps_waiting_without_finishing_or_repeating_absence_message(self, output):
         robot = Main()
         robot.forward(.05)
         state = PostureCheckingState(robot)
-        with patch("next_step.finite_state_machine.states.posture_checking_state.PostureDetector") as factory:
+        with patch("next_step.finite_state_machine.states.posture_checking_state.PostureDetector") as factory, patch(
+                "next_step.finite_state_machine.states.posture_checking_state.monotonic", return_value=0) as clock:
             detector = factory.return_value
             detector.status.return_value = {"present": False, "fresh": True, "error": None}
             state.enter()
             self.assertEqual(robot.command, (0, 0))
             state.loop()
             self.assertFalse(robot._finished)
-            self.assertTrue(any("The user must be on the image." in str(c) for c in output.call_args_list))
+            self.assertTrue(any("No pose detected." in str(c) for c in output.call_args_list))
             for _ in range(600):
                 state.loop()
             self.assertFalse(robot._finished)
-            output.assert_called_once_with("The user must be on the image.", flush=True)
+            output.assert_called_once_with(
+                "No pose detected. Check framing, lighting and camera orientation. "
+                "Keep the shoulders and hips in view; include the feet for step analysis.", flush=True)
             detector.status.return_value.update(present=True)
+            clock.return_value = 1
+            state.loop()
+            clock.return_value = 2.1
             state.loop()
             detector.status.return_value.update(present=False)
+            clock.return_value = 2.2
             state.loop()
-            self.assertEqual(output.call_count, 2)
+            clock.return_value = 3.3
+            state.loop()
+            self.assertEqual(output.call_count, 3)
+            self.assertEqual(output.call_args_list[1].args, ("Pose detected.",))
             state.exit()
             detector.close.assert_called_once()
+
+    def test_analysis_error_is_visible_even_with_a_recent_pose(self, output):
+        state = PostureCheckingState(Main())
+        state.detector = Mock()
+        for present in (True, False):
+            with self.subTest(present=present):
+                state._last_message = None
+                output.reset_mock()
+                state.detector.status.return_value = {
+                    "present": present, "fresh": True,
+                    "error": "Posture analysis failed: could not encode image",
+                }
+                state.loop()
+                state.loop()
+                output.assert_called_once_with(
+                    "Posture analysis failed: could not encode image", flush=True)
 
     def test_main_releases_state_on_keyboard_interrupt(self, _):
         robot = Main()
@@ -172,6 +242,35 @@ class PostureStateTests(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 robot.run()
         robot.fsm.get_current_state.return_value.exit.assert_called_once()
+
+    def test_brief_detection_flicker_does_not_repeat_absence_logs(self, output):
+        state = PostureCheckingState(Main())
+        state.detector = Mock()
+        status = {"present": False, "fresh": True, "error": None}
+        state.detector.status.return_value = status
+        with patch("next_step.finite_state_machine.states.posture_checking_state.monotonic") as clock:
+            for i in range(40):
+                clock.return_value = i / 10
+                status["present"] = bool(i % 2)
+                state.loop()
+        self.assertEqual(output.call_count, 1)
+
+    def test_camera_test_starts_without_motor_readiness_or_telemetry(self, _):
+        robot = Main()
+        robot.bridge = Mock()
+        original_loop = robot.loop
+        def one_cycle():
+            original_loop()
+            robot.finish()
+        with patch("next_step.finite_state_machine.states.posture_checking_state.PostureDetector") as factory, patch.object(
+                robot, "loop", side_effect=one_cycle), patch("tb3.time.sleep"):
+            factory.return_value.status.return_value = {"present": True, "fresh": True, "error": None}
+            robot.camera_test()
+        factory.return_value.start.assert_called_once()
+        factory.return_value.close.assert_called_once()
+        self.assertEqual(robot.bridge.mock_calls, [])
+        self.assertFalse(robot.dry_run)
+        self.assertFalse(robot._camera_only)
 
     def test_acquisition_worker_closes_landmarker_on_stop(self, _):
         detector = PostureDetector("http://localhost:9999")
@@ -185,12 +284,54 @@ class PostureStateTests(unittest.TestCase):
             return None
 
         detector.stream.get_image = wait_frame
+        detector._publisher = threading.Thread(target=detector._publish_loop)
+        detector._publisher.start()
         detector._thread = threading.Thread(target=detector._run)
         detector._thread.start()
         self.assertTrue(entered.wait(1))
         detector.close()
         detector._landmarker.close.assert_called_once()
         detector.ui._post.assert_called_once_with("/local/posture", {"stopped": True}, timeout=0.5)
+
+    def test_result_is_published_while_camera_waits_for_another_frame(self, _):
+        detector = PostureDetector("http://localhost:9999")
+        detector._landmarker = Mock()
+        detector.ui = Mock()
+        entered, published = threading.Event(), threading.Event()
+        def wait_frame():
+            entered.set()
+            detector._stop.wait(2)
+            return None
+        def post(path, packet, **kwargs):
+            if "poses" in packet:
+                published.set()
+        detector.ui._post.side_effect = post
+        detector.stream.get_image = wait_frame
+        detector._publisher = threading.Thread(target=detector._publish_loop)
+        detector._thread = threading.Thread(target=detector._run)
+        detector._publisher.start()
+        detector._thread.start()
+        try:
+            self.assertTrue(entered.wait(1))
+            # Simulate a completed callback while the next camera read is blocked.
+            with detector._lock:
+                detector._pending = {"timestamp_ms": 1, "image": "jpeg", "poses": [[{}] * 33]}
+            detector._result_ready.set()
+            self.assertTrue(published.wait(0.5), "Result waited for another camera response")
+            self.assertFalse(detector._stop.is_set())
+        finally:
+            detector.close()
+        self.assertEqual(detector.ui._post.call_args.args[1], {"stopped": True})
+
+    def test_repeated_interrupt_does_not_abort_detector_cleanup(self, _):
+        detector = PostureDetector("http://localhost:9999")
+        worker = Mock()
+        worker.is_alive.side_effect = [True, True, False, False]
+        worker.join.side_effect = [KeyboardInterrupt, None]
+        detector._thread = worker
+        detector.close()
+        self.assertEqual(worker.join.call_count, 2)
+        self.assertIsNone(detector._thread)
 
 
 if __name__ == "__main__":

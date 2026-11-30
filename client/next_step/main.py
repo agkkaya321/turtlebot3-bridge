@@ -20,6 +20,7 @@ class Main(Robot):
         self.ui_url = ui_url
         self.pose_model = pose_model
         self.fsm = None
+        self._camera_only = False
 
     def setup(self):
         self.fsm = FiniteStateMachine(self)
@@ -34,9 +35,19 @@ class Main(Robot):
         self.run()
 
     def camera_test(self):
-        """Start the camera and MediaPipe through the posture_checking state."""
+        """Run camera analysis without motor readiness or unrelated telemetry polling."""
         self.initial_state = 2
-        self.run()
+        previous_dry_run = self.dry_run
+        self._camera_only = self.dry_run = True
+        try:
+            self.run()
+        finally:
+            self._camera_only = False
+            self.dry_run = previous_dry_run
+
+    def _refresh(self):
+        if not self._camera_only:
+            super()._refresh()
 
     def run(self):
         try:

@@ -82,7 +82,9 @@
   At the bottom of the file, keep exactly one call enabled:
   `robot.camera_test()` (default: camera and MediaPipe via `posture_checking`)
   or `robot.user_follow_test()` (LiDAR following). Both methods start the loop
-  and preserve shutdown handling. Configure URL, UI URL, model, frequency,
+  and preserve shutdown handling. `camera_test()` temporarily disables motor
+  commands and skips motor readiness and unrelated telemetry polling; the
+  camera still uses the real bridge. Configure URL, UI URL, model, frequency,
   measurements and dry run through `Main(...)` in that same block.
   `build-client.sh` packages this selection without running the executable;
   rebuild the macOS client after changing the selected test or configuration.
@@ -152,6 +154,20 @@
 - Capteurs portés, commande du laser, algorithmes de posture et de choix du pas,
   ainsi que leurs interfaces restent à préciser.
 - Ne pas présenter un score clinique ou une recommandation de pas comme validés.
+- An empty MediaPipe pose result does not establish that no person is in the
+  frame. The posture state reports "No pose detected" with framing advice and
+  "Pose detected" on stable changes (one second); analysis errors remain
+  immediate. Upper-body framing may prevent detection; feet must be visible
+  for step analysis. A separate publisher sends the completed image and its
+  points without waiting for the next camera response. The UI still expires
+  stale frames; only console messages are debounced. Repeated Ctrl+C during
+  detector worker joins is handled without abandoning cleanup.
+  Offline replay on 2026-11-30 detected a pose in the user-provided 480×270
+  JPEG on 30/30 VIDEO and 30/30 LIVE_STREAM frames with unchanged thresholds.
+  The corrected client published 33 landmarks with the matching image to a
+  temporary real HTTP UI server (10/10 sampled snapshots), and cleared it on
+  exit in about 0.2 s. No personal image is stored in the repository. Sustained
+  detection on the live robot stream remains to be confirmed.
 
 ## Connexion et configuration
 

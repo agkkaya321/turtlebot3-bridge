@@ -45,8 +45,10 @@ if __name__ == "__main__":
 ```
 
 - `camera_test()` starts the camera and MediaPipe through `posture_checking`
-  (state 2). It holds a zero motion command and displays the analysis in the
-  UI's main camera view. This is the default selection.
+  (state 2). It disables motor commands for the duration of the test, skips
+  motor readiness and unrelated telemetry requests, and displays analysis in
+  the UI's main camera view. It still reads the real camera through the bridge.
+  This is the default selection; the original dry-run setting is restored on exit.
 - `user_follow_test()` starts LiDAR following (state 1) and can move the robot.
   Change the constructor to `Main(dry_run=True)` to calculate commands without
   sending movement commands. This still accesses the real bridge and sensors.
@@ -82,9 +84,17 @@ continues processing. **Capture** saves the displayed image with its landmarks.
 The display follows the frame's rotation and dimensions in portrait or landscape.
 Restart the UI server if it was already running before an update.
 
-Analysis continues indefinitely when no person is detected. The console prints
-"The user must be on the image." only when the situation changes, without a
-countdown. Ctrl+C or a state exit releases the detector.
+Analysis continues indefinitely when no pose is detected. Startup prints
+"MediaPipe started" with the model and UI URL. The console then reports
+"Pose detected", "No pose detected" or "Waiting for an image". After the
+initial report, normal status changes must persist for one second before
+being logged, so brief detection misses do not flood the console. This only
+debounces messages; images and landmarks are not held or fabricated.
+An empty MediaPipe result does not prove that no person is in the image.
+Analysis errors are reported immediately, including when a previous result is
+still fresh. Ctrl+C or a state exit releases the detector. Repeated Ctrl+C
+during the worker join is handled while cleanup continues (up to six seconds);
+a worker that remains alive is reported rather than silently forgotten.
 **The UI, bridge and Raspberry Pi remain running.**
 
 OpenCV/MediaPipe technical logs (information, warnings and debug), including
@@ -92,6 +102,31 @@ native C++ output, are filtered. Errors remain visible. A disconnected camera,
 an invalid stream or a missing MediaPipe response is reported; absence of a
 person does not trigger an automatic shutdown. Displayed analysis expires after
 3 seconds so an old posture does not remain on screen if the process disappears.
+
+### Missing landmarks with a partially visible person
+
+Seeing only the upper body can make pose detection fail; the unchanged default
+MediaPipe confidence thresholds are 0.5. Check framing before changing them.
+Include the shoulders and hips for pose detection, and the legs and feet for
+step analysis. Adjust the camera position or tilt to frame the person. Use the
+UI rotation control only to correct the image orientation of a physically
+rotated camera; software rotation alone cannot reveal body parts outside the
+camera's field of view.
+
+The client forwards all 33 landmarks when MediaPipe produces a pose. The UI
+draws only points inside the image with visibility at least 0.5. Low-visibility
+or missing feet must not be treated as measured foot positions. A frame with
+no detected pose clears the previous landmarks instead of freezing them.
+
+Completed results are published by a separate worker, immediately after the
+callback, without waiting for the next camera response. The latest image and
+its own landmarks stay paired. The publisher clears the UI on exit after any
+in-flight publication, preventing a late packet from restoring stale points.
+
+The upstream MediaPipe package can log a failed Clearcut diagnostic upload
+on an offline network; this has been [reported upstream](https://github.com/google-ai-edge/mediapipe/issues/6291).
+That message alone does not establish a pose detection failure. Native errors
+remain visible; no telemetry-disabling setting is assumed by this client.
 
 ## macOS executable in build/
 
@@ -144,8 +179,9 @@ not been rebuilt or revalidated for this change. They do not validate hardware.
   recover from a restarted bridge.
 - `posture_detector.py` replaces `mediapipe_test.py`. A worker acquires
   frames, supplies `rgb_frame` and `timestamp_ms` to `detect_async()` and
-  publishes the latest result. The callback retains the exact frame associated
-  with the landmarks. HTTP and MediaPipe work do not block the 10 Hz FSM loop.
+  prepares the latest result. A separate publisher sends it to the UI without
+  waiting for the next acquisition. The callback retains the exact frame
+  associated with the landmarks. HTTP and MediaPipe work do not block the 10 Hz FSM loop.
 - `POST /local/posture` on the **Mac's UI server** receives
   `{timestamp_ms, image, poses}`: a base64 JPEG and up to one pose containing
   33 `{x, y, visibility}` landmarks. `{stopped: true}` clears the result.
@@ -178,3 +214,11 @@ LIVE_STREAM callback on frames without a person served by a fake HTTP bridge,
 and UI cleanup on exit. Skeleton rendering was checked in Chrome with
 33 synthetic points. Person detection and tracking on the real C270 stream
 remain unconfirmed.
+
+On 2026-11-30, the user-provided 480×270 camera JPEG was replayed locally with
+the existing lite model and unchanged confidence thresholds: 30/30 detections
+in VIDEO mode and 30/30 in LIVE_STREAM mode. The corrected client also sent
+the matching JPEG and 33 landmarks to a temporary real HTTP UI server; all ten
+sampled snapshots were active with a pose, and shutdown cleared the UI in
+about 0.2 seconds. No source photo was added to the repository. This validates
+offline replay and publication, not sustained tracking on the live robot stream.

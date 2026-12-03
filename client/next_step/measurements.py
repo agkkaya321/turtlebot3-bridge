@@ -69,7 +69,7 @@ class Measurements:
 
     Intervals are ordered (minimum, maximum). Foot spacing is the total distance
     between the feet, not the distance from one foot to the center.
-    Person height is a project reference with no clinical use.
+    Person height is entered manually in meters.
     """
 
     robot_height_m: float = 0.214
@@ -78,7 +78,7 @@ class Measurements:
     person_height_m: float = 1.80
     person_distance_m: float = 2.275
     foot_spacing_m: tuple[float, float] = (0.25, 0.50)
-    step_length_m: tuple[float, float] = (0.20, 0.45)
+    step_length_m: tuple[float, float] = (0.25, 0.50)
 
     def __post_init__(self):
         for name in ("robot_height_m", "robot_with_stage_height_m", "laser_height_m",
@@ -95,31 +95,52 @@ class Measurements:
         if self.step_length_m[1] >= self.person_distance_m:
             raise ValueError("Maximum step length must be less than the person-to-robot distance.")
 
-    def target_distance_bounds_m(self):
-        """Return longitudinal distances to future foot placements (near, far)."""
-        return (self.person_distance_m - self.step_length_m[1],
-                self.person_distance_m - self.step_length_m[0])
-
-    def laser_angles(self, foot, step_length_m, foot_spacing_m):
-        """Return angles for a specific future foot placement within configured ranges.
-
-        foot = 'left' or 'right' refers to the person's anatomical foot.
-        Their left foot appears on the robot's right, giving a negative yaw.
-        These beam angles are not servo commands.
-        """
-        if foot not in ("left", "right"):
-            raise ValueError("foot must be 'left' or 'right'.")
+    def longitudinal_distance_m(self, step_length_m: float) -> float:
+        """Subtract the step toward the robot from the initial person distance."""
         step = _finite(step_length_m)
-        spacing = _finite(foot_spacing_m)
         if not self.step_length_m[0] <= step <= self.step_length_m[1]:
             raise ValueError("Step length is outside the configured range.")
+        return self.person_distance_m - step
+
+    def lateral_offset_m(self, foot: str, foot_spacing_m: float) -> float:
+        """Return half the total foot spacing, positive for the person's right foot."""
+        if foot not in ("left", "right"):
+            raise ValueError("foot must be 'left' or 'right'.")
+        spacing = _finite(foot_spacing_m)
         if not self.foot_spacing_m[0] <= spacing <= self.foot_spacing_m[1]:
             raise ValueError("Foot spacing is outside the configured range.")
-        distance = self.person_distance_m - step
-        lateral = spacing / 2 * (-1 if foot == "left" else 1)
+        return -spacing / 2 if foot == "left" else spacing / 2
+
+    @staticmethod
+    def ground_distance_m(longitudinal_m: float, lateral_m: float) -> float:
+        """Return the ground distance sqrt(longitudinal² + lateral²)."""
+        return math.hypot(_finite(longitudinal_m), _finite(lateral_m))
+
+    @staticmethod
+    def horizontal_angle_rad(longitudinal_m: float, lateral_m: float) -> float:
+        """Return the yaw from straight ahead, positive toward the robot's left."""
+        return math.atan2(_finite(lateral_m), _finite(longitudinal_m))
+
+    def vertical_angle_rad(self, ground_distance_m: float) -> float:
+        """Return the downward pitch from horizontal using the laser mounting height."""
+        distance = _finite(ground_distance_m)
+        if distance < 0:
+            raise ValueError("Ground distance must be nonnegative.")
+        return -math.atan2(self.laser_height_m, distance)
+
+    def target_distance_bounds_m(self):
+        """Return longitudinal distances to future foot placements (near, far)."""
+        shortest_step, longest_step = self.step_length_m
+        return self.longitudinal_distance_m(longest_step), self.longitudinal_distance_m(shortest_step)
+
+    def laser_angles(self, foot, step_length_m, foot_spacing_m):
+        """Return beam pitch and yaw for the next placement of the anatomical foot."""
+        longitudinal = self.longitudinal_distance_m(step_length_m)
+        lateral = self.lateral_offset_m(foot, foot_spacing_m)
+        ground = self.ground_distance_m(longitudinal, lateral)
         return LaserAngles(
-            pitch_rad=-math.atan2(self.laser_height_m, math.hypot(distance, lateral)),
-            yaw_rad=math.atan2(lateral, distance),
+            pitch_rad=self.vertical_angle_rad(ground),
+            yaw_rad=self.horizontal_angle_rad(longitudinal, lateral),
         )
 
     def laser_angle_limits(self, foot):

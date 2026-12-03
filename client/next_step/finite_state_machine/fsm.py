@@ -1,9 +1,9 @@
+from .states.calibration_state import CalibrationState
 from .states.laser_aiming_left_state import LaserAimingLeftState
 from .states.laser_aiming_right_state import LaserAimingRightState
 from .states.user_follow_state import UserFollowState
 from .states.posture_checking_state import PostureCheckingState
 from .state import State
-
 
 class FiniteStateMachine:
     def __init__(self, robot):
@@ -14,6 +14,7 @@ class FiniteStateMachine:
             2: PostureCheckingState(robot),
             3: LaserAimingLeftState(robot),
             4: LaserAimingRightState(robot),
+            5: CalibrationState(robot),
         }
         self.current_state = self.states[0]
         self.current_state.enter()

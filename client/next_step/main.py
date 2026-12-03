@@ -1,5 +1,8 @@
 import os
 import sys
+from pathlib import Path
+from urllib.parse import urlparse
+import webbrowser
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from next_step.finite_state_machine.fsm import FiniteStateMachine
@@ -59,7 +62,13 @@ class Main(Robot):
 
 
 if __name__ == "__main__":
-    robot = Main()
+    ui_url_file = Path(__file__).resolve().parents[3] / ".local" / "ui-url"
+    ui_url = ui_url_file.read_text(encoding="utf-8").strip() if ui_url_file.is_file() else "http://127.0.0.1:8080"
+    parsed_ui = urlparse(ui_url)
+    if parsed_ui.hostname in ("127.0.0.1", "localhost"):
+        webbrowser.open(f"{ui_url}/#pilotage", new=0)
+
+    robot = Main(ui_url=ui_url)
 
     # Choose one test: comment out the other call.
     robot.camera_test()

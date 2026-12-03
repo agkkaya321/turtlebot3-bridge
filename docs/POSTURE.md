@@ -72,6 +72,26 @@ robot = Main(
 Dimensions can also be supplied through `Main(measurements=...)`; see
 [GUIDE_ROBOT.md](GUIDE_ROBOT.md). No Rust rebuild is needed for client changes.
 
+## Simulate forward lean with static landmarks
+
+Run `python3 simulation/forward_lean.py` from the repository root. Edit
+`PERSON_HEIGHT_M` and the four normalized `(x, y)` pairs in each scenario.
+The order is left shoulder, right shoulder, left hip and right hip (MediaPipe
+11, 12, 23 and 24). For the robot client, enter the person's height with
+`Main(measurements=Measurements(person_height_m=1.80))`.
+
+The simulation assumes a frontal view at fixed distance and framing. Its
+upright 1.80 m reference has a shoulder-to-hip span of 0.30 image heights.
+It scales that reference in proportion to the entered height, assuming the
+same torso proportions. The score is the observed vertical midpoint span
+divided by the upright span, multiplied by 100, clamped to 0–100 and rounded
+to an integer. The categories are Poor (0–50), Moderate (51–75) and Good
+(76–100). The examples produce 100, 70 and 40.
+
+Apparent torso shortening is an experimental proxy. Depth changes and bending
+backward can also change the projected span. The live detector continues to
+report its existing absolute-deviation score.
+
 ## Camera display and lifecycle
 
 The main camera view shows visible landmarks and skeleton connections on the

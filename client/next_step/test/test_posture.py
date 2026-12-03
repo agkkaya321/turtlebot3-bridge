@@ -173,14 +173,15 @@ class CallbackTests(unittest.TestCase):
         self.assertEqual(decoded.shape, rgb.shape)
         np.testing.assert_allclose(decoded[0, 0], (15, 30, 240), atol=3)
         with patch("time.monotonic", return_value=1234.1):
-            self.assertEqual(detector.status(), {"present": True, "fresh": True, "error": None})
+            self.assertAlmostEqual(detector.status()["posture_score"], 0.06)
+            self.assertTrue(detector.status()["present"])
 
         # An empty result removes the old points instead of keeping a stale pose.
         detector._on_result(SimpleNamespace(pose_landmarks=[]), output_image, 1234100)
         detector._publish()
         self.assertEqual(detector.ui._post.call_args.args[1]["poses"], [])
         with patch("time.monotonic", return_value=1234.2):
-            self.assertEqual(detector.status(), {"present": False, "fresh": True, "error": None})
+            self.assertEqual(detector.status(), {"present": False, "fresh": True, "error": None, "posture_score": None})
 
 
 @patch("builtins.print")

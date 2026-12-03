@@ -44,7 +44,7 @@
 - **`client/next_step/measurements.py`** : configuration `Measurements` partagée
   via `Main(measurements=...)`, longueurs en mètres et angles en radians.
   Conversions cm/mm → m et degrés ↔ radians ; calcul des angles et enveloppes
-  laser depuis la hauteur 0,33 m, la distance 2,275 m, les pas 0,20–0,45 m et
+  laser depuis la hauteur 0,33 m, la distance 2,275 m, les pas 0,25–0,50 m et
   l'écartement total 0,25–0,50 m. Hypothèses : personne centrée face au robot
   immobile, sol plat, pas vers le robot et origines de distance assimilées.
   Les états laser exposent ces calculs sans commande matérielle. La configuration
@@ -154,6 +154,15 @@
 - Capteurs portés, commande du laser, algorithmes de posture et de choix du pas,
   ainsi que leurs interfaces restent à préciser.
 - Ne pas présenter un score clinique ou une recommandation de pas comme validés.
+- Manual user height comes from `Measurements.person_height_m` (default 1.80 m)
+  in calibration state 5. Run `python3 simulation/forward_lean.py` for the
+  offline frontal-view examples. The simulation uses normalized shoulders and
+  hips and its own experimental 0–100 score, described in `docs/POSTURE.md`.
+- The experimental `posture_score` in detector status is the absolute deviation
+  of the shoulder-to-hip midpoint height difference from a fixed fraction of
+  image height. The default reference of 0.30 is provisional. The score is
+  unavailable for stale poses or when a torso point is outside the frame or
+  below 0.5 visibility. Clinical interpretation has not been validated.
 - An empty MediaPipe pose result does not establish that no person is in the
   frame. The posture state reports "No pose detected" with framing advice and
   "Pose detected" on stable changes (one second); analysis errors remain

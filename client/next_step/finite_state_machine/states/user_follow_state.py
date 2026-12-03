@@ -5,7 +5,7 @@ from time import perf_counter
 from ...leg_detection.lidar import TargetTracker, polar_to_cartesian
 from ..state import State
 
-SLIDING_WINDOW_SIZE = 100
+SLIDING_WINDOW_SIZE = 20
 REACTIVITY_CONSTANT = 0.5
 SCAN_MAX_AGE = 0.5  # Seconds.
 DEBUG = True

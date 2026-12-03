@@ -147,6 +147,7 @@ cleanup() {
         ssh "${SSH_OPTS[@]}" -O cancel -L "$TUNNEL:127.0.0.1:$REMOTE_PORT" "$ROBOT_HOST" >/dev/null 2>&1 || true
     fi
     if [ -n "$UI_PID" ]; then kill "$UI_PID" 2>/dev/null || true; fi
+    rm -f "$ROOT/.local/ui-url"
     close_master
     echo "  UI and tunnel closed. Bridge status: ./start.sh status; stop: ./start.sh stop."
 }
@@ -180,6 +181,8 @@ start_ui() {
     python3 "$ROOT/ui/server.py" --port "$port" --bridge "http://127.0.0.1:$TUNNEL" \
         --robot "$ROBOT_HOST" --ssh-port "$ROBOT_SSH_PORT" --control-path "$CONTROL_PATH" --ctl "$CTL" &
     UI_PID=$!
+    mkdir -p "$ROOT/.local"
+    printf 'http://127.0.0.1:%s\n' "$port" > "$ROOT/.local/ui-url"
     local i
     for i in $(seq 1 20); do
         curl -s --max-time 1 "http://127.0.0.1:$port/local/info" >/dev/null 2>&1 && break

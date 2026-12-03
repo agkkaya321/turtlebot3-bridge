@@ -874,6 +874,9 @@ async function boot() {
     const info = await fetch("/local/info").then(r => r.json());
     previewMode = info.preview === true;
     $("#robotHost").textContent = previewMode ? "APERÇU LOCAL" : info.robot;
+    if (info.camera_view_requested && location.hash !== "#pilotage") {
+      location.hash = "pilotage";
+    }
   } catch (_) { /* Le bridge peut être momentanément indisponible. */ }
   selectView();
   renderBattery(); renderSensors(); renderImu();
@@ -896,6 +899,13 @@ async function boot() {
   cameraLoop(); pollCamera();
   setInterval(renderCamera, 500);
   setInterval(pollCamera, 2000);
+  setInterval(async () => {
+    if (activeView === "pilotage") return;
+    try {
+      const info = await fetch("/local/info", { cache: "no-store" }).then(response => response.json());
+      if (info.camera_view_requested) location.hash = "pilotage";
+    } catch (_) { /* Keep the current view while the UI server is unavailable. */ }
+  }, 1000);
 }
 boot();
 </script>

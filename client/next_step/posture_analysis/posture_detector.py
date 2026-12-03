@@ -1,14 +1,18 @@
 """Run MediaPipe LIVE_STREAM on the Mac, acquiring and publishing outside the FSM loop."""
 
 import base64
+import json
 import os
 from pathlib import Path
+import socket
+import struct
 import threading
 import time
 
 from robot import BridgeClient
 from .decode_live_stream import LiveStreamDecoder
 from .native_logs import NativeLogFilter
+from .posture_score import compute_posture_score
 
 DEFAULT_MODEL = Path(__file__).with_name("pose_landmarker_lite.task")
 
@@ -23,10 +27,11 @@ class PosePresence:
     def observe(self, present, captured_at):
         # An older asynchronous result must not replace the latest one.
         if self.last_result is not None and captured_at <= self.last_result:
-            return
+            return False
 
         self.last_result = captured_at
         self.present = bool(present)
+        return True
 
     def status(self, now):
         fresh = self.last_result is not None and now - self.last_result < 3.0
@@ -54,10 +59,25 @@ class PostureDetector:
         self._result_ready = threading.Event()
         self._pending = None
         self._error = None
+        self._score = None
         self._presence = None
         self._landmarker = None
 
         self._logs = NativeLogFilter()
+        self._view_server = None
+        self._view_thread = None
+
+    def _request_camera_view(self):
+        """Ask an already open local UI tab to show the camera view."""
+        try:
+            host, port = self.ui.url.rsplit(":", 1)
+            if host not in ("http://127.0.0.1", "http://localhost"):
+                return
+            with socket.create_connection(("127.0.0.1", int(port)), timeout=0.5) as connection:
+                connection.sendall(b"GET /local/camera-view HTTP/1.0\r\nHost: localhost\r\n\r\n")
+                connection.recv(256)
+        except (OSError, ValueError):
+            pass  # The UI may not be running; posture analysis still works.
 
     def start(self):
         if not self.model_path.is_file():
@@ -101,6 +121,7 @@ class PostureDetector:
         self._landmarker = mp.tasks.vision.PoseLandmarker.create_from_options(options)
         # Verifies if there is a person in the frame
         self._presence = PosePresence()
+        self._request_camera_view()
         self._publisher = threading.Thread(target=self._publish_loop, name="posture-ui", daemon=True)
         self._publisher.start()
         # Launch a new thread to run the detector
@@ -122,24 +143,11 @@ class PostureDetector:
                         "visibility": float(p.visibility if p.visibility is not None else 1.0)
                     } for p in pose] for pose in result.pose_landmarks]
 
-            if not result.pose_landmarks:
-                return
-
-                # Get the landmark list for the first detected person
-            landmarks = result.pose_landmarks[0]
-
-            # Shoulders: Left = 11, Right = 12
-            left_shoulder = landmarks[11]
-            right_shoulder = landmarks[12]
-
-            # Hips: Left = 23, Right = 24
-            left_hip = landmarks[23]
-            right_hip = landmarks[24]
-
-            print(f"Left Shoulder  -> x: {left_shoulder.x:.4f}, y: {left_shoulder.y:.4f}")
-            print(f"Right Shoulder -> x: {right_shoulder.x:.4f}, y: {right_shoulder.y:.4f}")
-            print(f"Left Hip       -> x: {left_hip.x:.4f}, y: {left_hip.y:.4f}")
-            print(f"Right Hip      -> x: {right_hip.x:.4f}, y: {right_hip.y:.4f}")
+            score = None
+            if poses:
+                torso = [poses[0][i] for i in (11, 12, 23, 24)]
+                if all(p["visibility"] >= 0.5 and 0 <= p["x"] <= 1 and 0 <= p["y"] <= 1 for p in torso):
+                    score = compute_posture_score([(p["x"], p["y"]) for p in torso])
 
             # Publish the exact callback image, even when MediaPipe drops frames.
             bgr = self.cv2.cvtColor(output_image.numpy_view(), self.cv2.COLOR_RGB2BGR)
@@ -148,7 +156,9 @@ class PostureDetector:
             if not ok:
                 raise ValueError("Could not encode the analyzed image.")
             with self._lock:
-                self._presence.observe(bool(poses), timestamp_ms / 1000)
+                if not self._presence.observe(bool(poses), timestamp_ms / 1000):
+                    return
+                self._score = score
                 self._pending = {
                     "timestamp_ms": timestamp_ms, "poses": poses,
                     "image": base64.b64encode(jpeg).decode("ascii"),
@@ -161,6 +171,7 @@ class PostureDetector:
     def status(self):
         with self._lock:
             status = self._presence.status(time.monotonic())
+            status["posture_score"] = self._score if status["present"] else None
             status["error"] = self._error
             return status
 

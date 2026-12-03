@@ -309,7 +309,7 @@ est documentaire et n'est pas chargé par le programme.
 | `person_height_m` | 1.80 | Taille de référence, sans calcul clinique |
 | `person_distance_m` | 2.275 | Consigne du suivi et distance nominale pour le laser |
 | `foot_spacing_m` | `(0.25, 0.50)` | Écartement latéral total des pieds, min/max |
-| `step_length_m` | `(0.20, 0.45)` | Longueur du prochain pas, min/max |
+| `step_length_m` | `(0.25, 0.50)` | Longueur du prochain pas, min/max |
 
 Exemple depuis `client/`, sans démarrer le robot :
 
@@ -322,7 +322,7 @@ mesures = Measurements(
     laser_height_m=cm_to_m(33),
     person_distance_m=cm_to_m(227.5),
     foot_spacing_m=(cm_to_m(25), cm_to_m(50)),
-    step_length_m=(cm_to_m(20), cm_to_m(45)),
+    step_length_m=(cm_to_m(25), cm_to_m(50)),
 )
 robot = Main(measurements=mesures, dry_run=True)
 
@@ -351,12 +351,12 @@ géométrie ; la commande des servomoteurs reste à développer.
 
 Le calcul suppose un sol plat, une personne centrée face au robot immobile et
 un pas vers celui-ci. La cible est à `person_distance_m - step_length_m`, soit
-1.825–2.075 m par défaut. Le laser est assimilé à l'origine de distance du robot,
+1.775–2.025 m par défaut. Le laser est assimilé à l'origine de distance du robot,
 sans correction du décalage de montage. Pitch négatif signifie vers le sol ;
 yaw positif signifie vers la gauche du robot. Le pied gauche de la personne
 apparaît donc à droite du robot (yaw négatif). Les plages obtenues sont environ
-−10.23° à −8.97° en vertical pour chaque pied, −7.81° à −3.44° en horizontal
-pour le pied gauche et +3.44° à +7.81° pour le droit. Ces enveloppes ne suffisent
+−10.51° à −9.18° en vertical pour chaque pied, −8.02° à −3.53° en horizontal
+pour le pied gauche et +3.53° à +8.02° pour le droit. Ces enveloppes ne suffisent
 pas à choisir un appui : calculer les deux angles avec le même pas et le même
 écartement. Le choix du pas reste à développer.
 

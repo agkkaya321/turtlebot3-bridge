@@ -25,16 +25,28 @@ class MeasurementsTests(unittest.TestCase):
                 with self.subTest(convert=convert, value=value), self.assertRaises(ValueError):
                     convert(value)
 
+    def test_individual_formulas_for_a_25_cm_right_step(self):
+        config = Measurements()
+        forward = config.longitudinal_distance_m(0.25)
+        lateral = config.lateral_offset_m("right", 0.375)
+        self.assertAlmostEqual(forward, 2.025)
+        self.assertEqual(lateral, 0.1875)
+        self.assertEqual(config.lateral_offset_m("left", 0.375), -lateral)
+        ground = config.ground_distance_m(forward, lateral)
+        self.assertAlmostEqual(ground, 2.034, places=3)
+        self.assertAlmostEqual(math.degrees(config.horizontal_angle_rad(forward, lateral)), 5.29, places=2)
+        self.assertAlmostEqual(math.degrees(config.vertical_angle_rad(ground)), -9.22, places=2)
+
     def test_default_limits_match_documented_geometry(self):
         config = Measurements()
         near, far = config.target_distance_bounds_m()
-        self.assertAlmostEqual(near, 1.825)
-        self.assertAlmostEqual(far, 2.075)
+        self.assertAlmostEqual(near, 1.775)
+        self.assertAlmostEqual(far, 2.025)
         pitch, yaw = config.laser_angle_limits("left").to_degrees()
-        self.assertAlmostEqual(pitch[0], -10.2261300812)
-        self.assertAlmostEqual(pitch[1], -8.9726013562)
-        self.assertAlmostEqual(yaw[0], -7.8001878842)
-        self.assertAlmostEqual(yaw[1], -3.4473868519)
+        self.assertAlmostEqual(pitch[0], -10.5064890000)
+        self.assertAlmostEqual(pitch[1], -9.1871816404)
+        self.assertAlmostEqual(yaw[0], -8.0170930737)
+        self.assertAlmostEqual(yaw[1], -3.5322945839)
         right_pitch, right_yaw = config.laser_angle_limits("right").to_degrees()
         self.assertEqual(pitch, right_pitch)
         self.assertEqual(right_yaw, (-yaw[1], -yaw[0]))
@@ -66,8 +78,8 @@ class MeasurementsTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 Measurements(**kwargs)
         config = Measurements()
-        for args in (("unknown", .2, .25), ("left", .46, .25), ("left", .19, .25),
-                     ("right", .2, .51), ("right", .2, .24), ("left", math.nan, .25)):
+        for args in (("unknown", .25, .25), ("left", .51, .25), ("left", .24, .25),
+                     ("right", .25, .51), ("right", .25, .24), ("left", math.nan, .25)):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 config.laser_angles(*args)
 

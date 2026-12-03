@@ -148,7 +148,13 @@ class Handler(BaseHTTPRequestHandler):
                              mimetypes.guess_type(asset.name)[0] or "application/octet-stream")
         if url.path == "/local/info":
             return self.send(200, {"robot": ARGS.robot, "bridge": ARGS.bridge,
-                                   "preview": ARGS.preview})
+                                   "preview": ARGS.preview,
+                                   "camera_view_requested": POSTURE.camera_view_requested()})
+        if url.path == "/local/camera-view":
+            if ARGS.preview:
+                return self.send(403, {"error": "Posture view is unavailable in preview mode."})
+            POSTURE.request_camera_view()
+            return self.send(200, {"ok": True})
         if ARGS.preview and (url.path.startswith("/api/") or
                              url.path in ("/local/log", "/local/check")):
             return self.send(503, {"error": "Mode aperçu : robot déconnecté", "preview": True})

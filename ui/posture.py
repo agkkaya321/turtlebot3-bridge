@@ -11,6 +11,15 @@ class PostureStore:
         self._lock = threading.Lock()
         self._packet = None
         self._received = 0
+        self._camera_view_requested = 0
+
+    def request_camera_view(self):
+        with self._lock:
+            self._camera_view_requested = time.monotonic()
+
+    def camera_view_requested(self):
+        with self._lock:
+            return self._camera_view_requested != 0 and time.monotonic() - self._camera_view_requested < 10
 
     def update(self, packet):
         if not isinstance(packet, dict):

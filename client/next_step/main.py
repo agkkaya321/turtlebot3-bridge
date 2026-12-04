@@ -14,7 +14,7 @@ class Main(Robot):
     verbose = False  # Show the tracking summary without technical diagnostics.
 
     def __init__(self, *args, initial_state=2, ui_url="http://127.0.0.1:8080", pose_model=None,
-                 measurements=None, **kwargs):
+                 measurements=None, simulate_laser_zero=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.measurements = Measurements() if measurements is None else measurements
         if not isinstance(self.measurements, Measurements):
@@ -22,6 +22,7 @@ class Main(Robot):
         self.initial_state = initial_state
         self.ui_url = ui_url
         self.pose_model = pose_model
+        self.simulate_laser_zero = simulate_laser_zero
         self.fsm = None
         self._camera_only = False
 
@@ -37,11 +38,12 @@ class Main(Robot):
         self.initial_state = 1
         self.run()
 
-    def camera_test(self):
-        """Run camera analysis without motor readiness or unrelated telemetry polling."""
-        self.initial_state = 2
+    def camera_test(self, *, calibration=False):
+        """Disable drive commands. Calibration also reads odometry and LiDAR."""
+        self.initial_state = 5 if calibration else 2
         previous_dry_run = self.dry_run
-        self._camera_only = self.dry_run = True
+        self.dry_run = True
+        self._camera_only = not calibration
         try:
             self.run()
         finally:
@@ -58,7 +60,7 @@ class Main(Robot):
         finally:
             # Robot.run() stops the motors before releasing the camera and MediaPipe.
             if self.fsm is not None:
-                self.fsm.get_current_state().exit()
+                self.fsm.close()
 
 
 if __name__ == "__main__":
@@ -71,5 +73,5 @@ if __name__ == "__main__":
     robot = Main(ui_url=ui_url)
 
     # Choose one test: comment out the other call.
-    robot.camera_test()
+    robot.camera_test()  # Use calibration=True for the guided calibration sequence.
     # robot.user_follow_test()  # Motors are enabled; use Main(dry_run=True) to disable them.

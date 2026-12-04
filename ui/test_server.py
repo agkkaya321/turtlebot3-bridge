@@ -25,7 +25,7 @@ class PreviewTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 503)
         for path in ['/api/velocity', '/api/stop', '/local/restart',
-                     '/local/start', '/local/stop', '/local/posture']:
+                     '/local/start', '/local/stop', '/local/posture', '/local/calibration']:
             with self.subTest(path=path):
                 self.assertEqual(self.request('POST', path)[0], 403)
 

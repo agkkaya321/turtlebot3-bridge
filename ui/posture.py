@@ -12,6 +12,7 @@ class PostureStore:
         self._packet = None
         self._received = 0
         self._camera_view_requested = 0
+        self._calibration = None
 
     def request_camera_view(self):
         with self._lock:
@@ -27,6 +28,7 @@ class PostureStore:
         if packet.get("stopped") is True:
             with self._lock:
                 self._packet = None
+                self._calibration = None
             return
         timestamp = packet.get("timestamp_ms")
         if type(timestamp) is not int or timestamp < 0:
@@ -66,3 +68,49 @@ class PostureStore:
                 self._packet = None
                 return {"active": False, "poses": [], "image": None}
             return {**self._packet, "active": True, "age_ms": round(age * 1000)}
+
+    def update_calibration(self, packet):
+        def number(value):
+            return type(value) in (float, int) and math.isfinite(value)
+
+        if not isinstance(packet, dict) or packet.get("phase") not in (
+                "repositioning", "reference_capture", "laser_zeroing", "posture_checking"):
+            raise ValueError("Invalid calibration phase.")
+        if packet.get("waiting") not in ("framing", "standstill", "new_frame", "stand_upright",
+                                          "lidar", "laser_feedback", "tracking"):
+            raise ValueError("Invalid calibration status.")
+        stamp = packet.get("timestamp")
+        if packet.get("camera_error") is not None and not isinstance(packet["camera_error"], str):
+            raise ValueError("Invalid camera error.")
+        if not number(stamp) or stamp > time.monotonic():
+            raise ValueError("Invalid calibration timestamp.")
+        distance = packet.get("distance_m")
+        if distance is not None and (not number(distance) or distance <= 0):
+            raise ValueError("Invalid reference distance.")
+        reference = packet.get("reference")
+        if reference is not None and not (
+            isinstance(reference, list) and len(reference) == 2 and all(
+                isinstance(segment, list) and len(segment) == 2 and all(
+                    isinstance(p, list) and len(p) == 2 and all(number(v) and 0 <= v <= 1 for v in p)
+                    for p in segment) for segment in reference)
+        ):
+            raise ValueError("Invalid reference segments.")
+        if packet.get("laser_target") not in (None, [0, 0]) or type(packet.get("simulated_zero")) is not bool:
+            raise ValueError("Invalid laser zero status.")
+        score = packet.get("score")
+        if score is not None and (type(score) is not int or not 0 <= score <= 100
+                                  or not number(packet.get("score_time")) or packet["score_time"] > stamp):
+            raise ValueError("Invalid calibrated score.")
+        with self._lock:
+            self._calibration = packet
+
+    def calibration_snapshot(self):
+        now = time.monotonic()
+        with self._lock:
+            packet = self._calibration
+            if packet is None or now - packet["timestamp"] >= 3:
+                self._calibration = None
+                return None
+            if packet.get("score") is not None and now - packet["score_time"] > 0.5:
+                return {**packet, "score": None}
+            return packet

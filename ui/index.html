@@ -74,6 +74,16 @@
     <div class="note" id="camError"></div>
     <div class="sub">Posture · MediaPipe <span class="age" id="poseStatus" role="status">Analyse inactive</span></div>
     <div class="note">Les points sont superposés à l'image analysée. L'analyse continue en l'absence de personne.</div>
+    <div class="sub">Calibration <span class="age" id="calPhase">Inactive</span></div>
+    <div id="calDetails" hidden>
+      <p class="note" id="calInstruction" role="status"></p>
+      <table aria-label="Mesures de calibration"><tbody>
+        <tr><td>Distance de référence · LiDAR</td><td id="calDistance">—</td></tr>
+        <tr><td>Consigne laser · X / Y</td><td id="calLaser">—</td></tr>
+        <tr><td>Score de posture</td><td id="calScore">—</td></tr>
+      </tbody></table>
+      <p class="note" id="calLegend" hidden>Pointillés blancs : épaules et hanches de référence.</p>
+    </div>
   </section>
 
   <section class="card" id="lidarPanel" data-panel="capteurs" hidden>
@@ -655,6 +665,41 @@ async function cameraRequest(path, decode, timeout) {
   }
 }
 
+let calibration = null;
+const calibrationPhases = {
+  repositioning: "Positionnement", reference_capture: "Prise de référence",
+  laser_zeroing: "Mise à zéro du laser", posture_checking: "Suivi de posture",
+};
+const calibrationInstructions = {
+  framing: "Placez le robot de façon à voir les deux épaules et les deux hanches.",
+  standstill: "Laissez le robot immobile. Vérification de l’odométrie…",
+  new_frame: "Arrêt confirmé. En attente d’une nouvelle image.",
+  stand_upright: "Tenez-vous droit et gardez la pose pour enregistrer la référence.",
+  lidar: "Gardez la pose. En attente d’une distance LiDAR exploitable.",
+  laser_feedback: "Position non confirmée. Le pilote du laser est indisponible.",
+  tracking: "Suivi par rapport à votre posture de référence.",
+};
+
+async function pollCalibration() {
+  for (;;) {
+    try {
+      const response = await fetch("/local/calibration", {cache: "no-store", signal: AbortSignal.timeout(1000)});
+      calibration = response.ok ? await response.json() : null;
+    } catch (_) { calibration = null; }
+    $("#calPhase").textContent = calibrationPhases[calibration?.phase] || "Inactive";
+    $("#calDetails").hidden = !calibration;
+    if (calibration) {
+      $("#calInstruction").textContent = calibration.camera_error || calibrationInstructions[calibration.waiting];
+      $("#calDistance").textContent = calibration.distance_m == null ? "Indisponible" : calibration.distance_m.toFixed(2) + " m";
+      $("#calLaser").textContent = calibration.laser_target == null ? "—"
+        : calibration.simulated_zero ? "0° / 0° · zéro simulé" : "0° / 0° · non confirmée";
+      $("#calScore").textContent = calibration.score == null ? "—" : calibration.score + " / 100";
+      $("#calLegend").hidden = !calibration.reference;
+    }
+    await sleep(250);
+  }
+}
+
 function drawPose(ctx, poses, width, height) {
   ctx.strokeStyle = "#40ef98"; ctx.fillStyle = "#ffe166";
   ctx.lineWidth = Math.max(2, width / 240);
@@ -686,6 +731,18 @@ async function showCameraFrame(src, poses, info, generation) {
   $(".camview").style.aspectRatio = `${canvas.width} / ${canvas.height}`;
   ctx.drawImage(img, 0, 0);
   drawPose(ctx, poses, canvas.width, canvas.height);
+  if (info.source === "posture" && calibration?.reference) {
+    ctx.save();
+    ctx.strokeStyle = "white";
+    ctx.setLineDash([6, 4]);
+    for (const [left, right] of calibration.reference) {
+      ctx.beginPath();
+      ctx.moveTo(left[0] * canvas.width, left[1] * canvas.height);
+      ctx.lineTo(right[0] * canvas.width, right[1] * canvas.height);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   cam.last = performance.now();
   cam.shown.push([cam.last, info.size]);
   cam.message = "";
@@ -711,7 +768,7 @@ async function cameraLoop() {
             { source: "posture", age: posture.age_ms, size: Math.floor(posture.image.length * 3 / 4) }, generation);
           if (shown) {
             cam.poseTimestamp = posture.timestamp_ms;
-            $("#poseStatus").textContent = posture.poses.length ? "Personne détectée" : "La personne n'est pas sur l'image";
+            $("#poseStatus").textContent = posture.poses.length ? "Posture détectée" : "Aucune posture détectée";
           }
         }
         await sleep(100);
@@ -896,7 +953,7 @@ async function boot() {
   setInterval(pollStatus, 500);
   setInterval(pollTelemetry, 200);
   setInterval(refreshTopics, 5000);
-  cameraLoop(); pollCamera();
+  cameraLoop(); pollCamera(); pollCalibration();
   setInterval(renderCamera, 500);
   setInterval(pollCamera, 2000);
   setInterval(async () => {

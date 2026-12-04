@@ -72,6 +72,29 @@ robot = Main(
 Dimensions can also be supplied through `Main(measurements=...)`; see
 [GUIDE_ROBOT.md](GUIDE_ROBOT.md). No Rust rebuild is needed for client changes.
 
+## Guided calibration
+
+At the bottom of `client/next_step/main.py`, use
+`robot.camera_test(calibration=True)` as the single active test call. This
+mode reads odometry, LiDAR and camera data with wheel commands disabled.
+The operator positions the robot. The camera panel shows the current state
+and the condition it is waiting for. Keep one person in front of the robot.
+
+| FSM state | Condition for advancing |
+| --- | --- |
+| 5 · Repositioning | Three recent odometry readings below 0.005 m/s and 0.02 rad/s, then a newer image with visible shoulders and hips. Readings are spaced beyond the 0.20 s odometry freshness window. Image time is Mac receipt time. |
+| 6 · Reference capture | Stand upright. All four landmarks must stay within 0.02 normalized units per axis of their initial locations for at least 0.50 s across distinct frames. A LiDAR leg candidate from a scan at most 0.50 s old supplies the reference range. Lost framing, movement or missing odometry restarts positioning. |
+| 7 · Laser zeroing | The state records a single base setpoint (horizontal 0°, vertical 0°). Hardware feedback is unavailable, so the state waits. To test the next state, explicitly construct `Main(..., simulate_laser_zero=True)`. The UI labels this confirmation as simulated. |
+| 2 · Posture checking | The camera stays active. The calibrated 0–100 score measures the retained vertical shoulder-to-hip span relative to the captured upright span. Unusable or expired observations clear the score. |
+
+Reference segments are horizontal at the measured shoulder and hip midpoints.
+Dashed lines show the saved segments on the analyzed image. The reference
+range is the Euclidean distance to a leg candidate and assumes it belongs to
+the framed person. Keep the same distance and camera framing during scoring.
+The threshold values are experimental. The reference and score live in memory
+for this run. The UI receives state updates through `/local/calibration` even
+while waiting for the first image.
+
 ## Simulate forward lean with static landmarks
 
 Run `python3 simulation/forward_lean.py` from the repository root. Edit

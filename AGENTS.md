@@ -154,6 +154,13 @@
 - Capteurs portés, commande du laser, algorithmes de posture et de choix du pas,
   ainsi que leurs interfaces restent à préciser.
 - Ne pas présenter un score clinique ou une recommandation de pas comme validés.
+- Guided calibration uses `robot.camera_test(calibration=True)` with manual
+  positioning and wheel commands disabled. States 5, 6 and 7 handle standstill
+  and framing, stable reference capture with fresh LiDAR, and laser zeroing.
+  Hardware zero remains unconfirmed. `Main(simulate_laser_zero=True)` allows
+  the simulation to reach state 2 for a personalized 0–100 score. One detector
+  spans the sequence. The UI camera panel reads `/local/calibration` and draws
+  the reference segments. See `docs/POSTURE.md` for thresholds and assumptions.
 - Manual user height comes from `Measurements.person_height_m` (default 1.80 m)
   in calibration state 5. Run `python3 simulation/forward_lean.py` for the
   offline frontal-view examples. The simulation uses normalized shoulders and

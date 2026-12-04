@@ -54,9 +54,15 @@ def forward_lean_score(points: Sequence[Point], person_height_m: float) -> int:
     if not all(0 <= value <= 1 for point in points for value in point):
         raise ValueError("Landmark coordinates must be normalized between 0 and 1.")
 
-    left_shoulder, right_shoulder, left_hip, right_hip = points
-    span = _vertical_span((left_shoulder, right_shoulder), (left_hip, right_hip))
     upright_span = (BASE_DIFFERENCE_SHOULDER_HIPS / REFERENCE_PERSON_HEIGHT_M) * person_height_m
+    return score_against_upright_span(points, upright_span)
+
+
+def score_against_upright_span(points: Sequence[Point], upright_span: float) -> int:
+    """Percentage of the reference vertical torso span retained in the current pose."""
+    if not math.isfinite(upright_span) or upright_span <= 0:
+        raise ValueError("The upright reference span must be positive and finite.")
+    span = _vertical_span(points[:2], points[2:])
     if span <= 0:
         return 0
     if span >= upright_span:

@@ -42,6 +42,24 @@ class PostureStoreTests(unittest.TestCase):
             with self.subTest(packet=str(packet)[:60]), self.assertRaises(ValueError):
                 PostureStore().update(packet)
 
+    def test_calibration_is_visible_without_frames_and_score_expires_independently(self):
+        store = PostureStore()
+        packet = dict(phase="posture_checking", waiting="tracking", timestamp=100,
+                      score=70, score_time=99.9, distance_m=2, simulated_zero=True,
+                      reference=[[[.6, .3], [.4, .3]], [[.55, .6], [.45, .6]]], laser_target=[0, 0])
+        with patch("posture.time.monotonic", return_value=100):
+            store.update_calibration(packet)
+            self.assertEqual(store.calibration_snapshot()["score"], 70)
+            with self.assertRaises(ValueError):
+                store.update_calibration({**packet, "reference": []})
+        with patch("posture.time.monotonic", return_value=101):
+            self.assertIsNone(store.calibration_snapshot()["score"])
+        with patch("posture.time.monotonic", return_value=103):
+            self.assertIsNone(store.calibration_snapshot())
+            store.update_calibration({**packet, "timestamp": 103})
+            store.update({"stopped": True})
+            self.assertIsNone(store.calibration_snapshot())
+
 
 if __name__ == "__main__":
     unittest.main()

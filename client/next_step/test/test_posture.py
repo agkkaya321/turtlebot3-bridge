@@ -175,6 +175,11 @@ class CallbackTests(unittest.TestCase):
         with patch("time.monotonic", return_value=1234.1):
             self.assertAlmostEqual(detector.status()["posture_score"], 0.06)
             self.assertTrue(detector.status()["present"])
+            stamp, torso = detector.torso_observation(max_age=0.5)
+            self.assertEqual(stamp, 1234)
+            self.assertEqual(torso, tuple((i / 40, i / 50) for i in (11, 12, 23, 24)))
+        with patch("time.monotonic", return_value=1234.6):
+            self.assertIsNone(detector.torso_observation(max_age=0.5))
 
         # An empty result removes the old points instead of keeping a stale pose.
         detector._on_result(SimpleNamespace(pose_landmarks=[]), output_image, 1234100)
@@ -182,6 +187,7 @@ class CallbackTests(unittest.TestCase):
         self.assertEqual(detector.ui._post.call_args.args[1]["poses"], [])
         with patch("time.monotonic", return_value=1234.2):
             self.assertEqual(detector.status(), {"present": False, "fresh": True, "error": None, "posture_score": None})
+            self.assertIsNone(detector.torso_observation(max_age=0.5))
 
 
 @patch("builtins.print")
@@ -242,7 +248,7 @@ class PostureStateTests(unittest.TestCase):
         with patch("tb3.Robot.run", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 robot.run()
-        robot.fsm.get_current_state.return_value.exit.assert_called_once()
+        robot.fsm.close.assert_called_once()
 
     def test_brief_detection_flicker_does_not_repeat_absence_logs(self, output):
         state = PostureCheckingState(Main())

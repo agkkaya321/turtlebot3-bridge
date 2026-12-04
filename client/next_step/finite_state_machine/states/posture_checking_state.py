@@ -1,13 +1,15 @@
 from ..state import State
 from ...posture_analysis.posture_detector import PostureDetector
+from ...posture_analysis.posture_score import score_against_upright_span
 from time import monotonic
 
 MESSAGE_STABILITY_SECONDS = 1.0
 
 class PostureCheckingState(State):
-    def __init__(self, robot=None):
+    def __init__(self, robot=None, calibration=None):
         super().__init__("posture_checking", robot)
         self.detector = None
+        self.calibration = calibration
         self._last_message = None
         self._candidate_message = None
         self._candidate_since = 0.0
@@ -17,6 +19,11 @@ class PostureCheckingState(State):
         self.robot.stop()
         self._last_message = None
         self._candidate_message = None
+
+        if self.calibration is not None and self.calibration.simulated_zero:
+            self.detector = self.calibration.detector
+            self.calibration.report(self.name, "tracking")
+            return
 
         # Initiate the posture detector
         self.detector = PostureDetector(
@@ -29,6 +36,14 @@ class PostureCheckingState(State):
         self.detector.start()
 
     def loop(self):
+        if self.calibration is not None and self.calibration.simulated_zero:
+            observation = self.calibration.detect_user_on_camera()
+            if observation is None:
+                self.calibration.report(self.name, "framing")
+            else:
+                stamp, points = observation
+                self.calibration.report(self.name, "tracking", self.compute_posture_score(points), stamp)
+            return
 
         status = self.detector.status() # Dictionary with Present, fresh, error
         message = status["error"]
@@ -56,10 +71,15 @@ class PostureCheckingState(State):
             print(message, flush=True)
             self._last_message = message
 
+    def compute_posture_score(self, points):
+        shoulders, hips = self.calibration.reference
+        return score_against_upright_span(points, hips[0][1] - shoulders[0][1])
+
     def exit(self):
         # On exit, we stop the robot for now just to test
         self.robot.stop()
         # We stop the detector for now, but it may be reused later to optimize the memory
         if self.detector is not None:
-            self.detector.close()
+            if self.calibration is None or self.detector is not self.calibration.detector:
+                self.detector.close()
             self.detector = None

@@ -60,6 +60,8 @@ class PostureDetector:
         self._pending = None
         self._error = None
         self._score = None
+        self._torso = None
+        self._calibration_pending = None
         self._presence = None
         self._landmarker = None
 
@@ -144,10 +146,12 @@ class PostureDetector:
                     } for p in pose] for pose in result.pose_landmarks]
 
             score = None
+            points = None
             if poses:
                 torso = [poses[0][i] for i in (11, 12, 23, 24)]
                 if all(p["visibility"] >= 0.5 and 0 <= p["x"] <= 1 and 0 <= p["y"] <= 1 for p in torso):
-                    score = compute_posture_score([(p["x"], p["y"]) for p in torso])
+                    points = tuple((p["x"], p["y"]) for p in torso)
+                    score = compute_posture_score(points)
 
             # Publish the exact callback image, even when MediaPipe drops frames.
             bgr = self.cv2.cvtColor(output_image.numpy_view(), self.cv2.COLOR_RGB2BGR)
@@ -159,6 +163,7 @@ class PostureDetector:
                 if not self._presence.observe(bool(poses), timestamp_ms / 1000):
                     return
                 self._score = score
+                self._torso = points
                 self._pending = {
                     "timestamp_ms": timestamp_ms, "poses": poses,
                     "image": base64.b64encode(jpeg).decode("ascii"),
@@ -175,12 +180,27 @@ class PostureDetector:
             status["error"] = self._error
             return status
 
+    def torso_observation(self, max_age):
+        with self._lock:
+            stamp = self._presence.last_result
+            if self._error or self._torso is None or time.monotonic() - stamp > max_age:
+                return None
+            return stamp, self._torso
+
+    def set_calibration(self, packet):
+        with self._lock:
+            self._calibration_pending = packet
+        self._result_ready.set()
+
     def _publish(self):
         with self._lock:
             packet, self._pending = self._pending, None
-        if packet is not None:
+            calibration, self._calibration_pending = self._calibration_pending, None
+        for route, payload in (("/local/calibration", calibration), ("/local/posture", packet)):
+            if payload is None:
+                continue
             try:
-                self.ui._post("/local/posture", packet, timeout=0.5)
+                self.ui._post(route, payload, timeout=0.5)
                 self._ui_warned = False
             except Exception as error:
                 if not getattr(self, "_ui_warned", False):

@@ -12,8 +12,7 @@ class State:
         return getattr(self.robot, "measurements", DEFAULT_MEASUREMENTS)
 
     def enter(self):
-        if getattr(self.robot, "verbose", True):
-            print(f"Entering state: {self.name}")
+        print(f"Entering state: {self.name}", flush=True)
 
     def loop(self):
         """

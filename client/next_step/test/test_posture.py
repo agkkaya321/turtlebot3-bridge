@@ -201,6 +201,8 @@ class PostureStateTests(unittest.TestCase):
             detector = factory.return_value
             detector.status.return_value = {"present": False, "fresh": True, "error": None}
             state.enter()
+            output.assert_called_once_with("Entering state: posture_checking", flush=True)
+            output.reset_mock()
             self.assertEqual(robot.command, (0, 0))
             state.loop()
             self.assertFalse(robot._finished)

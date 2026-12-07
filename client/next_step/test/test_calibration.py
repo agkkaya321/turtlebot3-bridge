@@ -59,6 +59,27 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(self.cycle(10.5, points=None), "repositioning")
         self.detector.start.assert_called_once()
 
+    @patch("builtins.print")
+    def test_console_reports_transitions_and_waits_once(self, output):
+        self.enter_capture()
+        self.scan.return_value = None
+        for t in (10.5, 10.8, 11.1, 11.3):
+            self.cycle(t)
+        self.scan.return_value = scan_at(2)
+        for t in (11.4, 11.5, 11.6):
+            self.cycle(t)
+        self.robot.simulate_laser_zero = True
+        self.cycle(11.7)
+        messages = [entry.args[0] for entry in output.call_args_list]
+        self.assertEqual([msg for msg in messages if msg.startswith("Entering state:")], [
+            "Entering state: reference_capture", "Entering state: laser_zeroing",
+            "Entering state: posture_checking",
+        ])
+        self.assertEqual(messages.count("Pose stable. Waiting for a leg on a fresh LiDAR scan."), 1)
+        self.assertEqual(messages.count("Laser zero recorded as a target. Waiting for confirmation."), 1)
+        self.assertIn("Upright posture captured. Distance from LiDAR to leg target: 2.00 m.", messages)
+        self.assertIn("Laser zero confirmation simulated.", messages)
+
     def test_calibration_entry_point_reads_telemetry_without_motor_commands(self):
         robot = Main()
         robot.bridge = Mock()

@@ -13,6 +13,15 @@ ODOM_MAX_AGE = 0.20
 POSE_MAX_AGE = 0.50
 STABLE_POSE_SECONDS = 0.50
 LANDMARK_TOLERANCE = 0.02  # Fraction of the image width or height.
+WAIT_MESSAGES = {
+    "framing": "Waiting for a camera frame with visible shoulders and hips.",
+    "standstill": "Waiting for odometry to confirm the robot is stationary.",
+    "new_frame": "Robot stationary. Waiting for a newer camera frame.",
+    "stand_upright": "Stand upright and hold still to capture the reference.",
+    "lidar": "Pose stable. Waiting for a leg on a fresh LiDAR scan.",
+    "laser_feedback": "Laser zero recorded as a target. Waiting for confirmation.",
+    "tracking": "Tracking posture against the captured reference.",
+}
 
 
 class Calibration:
@@ -28,6 +37,7 @@ class Calibration:
         self.reset()
 
     def reset(self):
+        self.last_waiting = None
         self.reference = None
         self.distance_m = None
         self.laser_target = None
@@ -58,6 +68,9 @@ class Calibration:
                 and abs(linear) <= 0.005 and abs(angular) <= 0.02)
 
     def report(self, phase, waiting, score=None, score_time=None):
+        if waiting != self.last_waiting:
+            print(WAIT_MESSAGES[waiting], flush=True)
+            self.last_waiting = waiting
         self.detector.set_calibration({
             "phase": phase, "waiting": waiting, "reference": self.reference,
             "distance_m": self.distance_m, "laser_target": self.laser_target,
@@ -78,6 +91,7 @@ class CalibrationState(State):
 
 class RepositioningState(CalibrationState):
     def enter(self):
+        super().enter()
         self.robot.stop()
         self.calibration.reset()
         self.calibration.start()
@@ -89,6 +103,7 @@ class RepositioningState(CalibrationState):
         now = monotonic()
         interrupted = self.last_check is not None and now - self.last_check > POSE_MAX_AGE
         self.last_check = now
+
         if interrupted or not self.calibration.stationary():
             self.last_sample = self.stopped_at = None
             self.sample_count = 0
@@ -101,6 +116,7 @@ class RepositioningState(CalibrationState):
                     self.stopped_at = now
 
         observation = self.calibration.detect_user_on_camera()
+
         if observation is None:
             self.calibration.report(self.name, "framing")
         elif self.stopped_at is None:
@@ -113,6 +129,7 @@ class RepositioningState(CalibrationState):
 
 class ReferenceCaptureState(CalibrationState):
     def enter(self):
+        super().enter()
         self.entered_at = monotonic()
         self.anchor = self.first_frame = self.last_frame = None
         self.calibration.report(self.name, "stand_upright")
@@ -123,6 +140,7 @@ class ReferenceCaptureState(CalibrationState):
         def level(left, right):
             y = (left[1] + right[1]) / 2
             return ((left[0], y), (right[0], y))
+
         return level(*points[:2]), level(*points[2:])
 
     def record_user_distance(self):
@@ -132,28 +150,42 @@ class ReferenceCaptureState(CalibrationState):
 
     def loop(self):
         observation = self.calibration.detect_user_on_camera()
+
         if observation is None or not self.calibration.stationary():
+            reason = "Torso out of view or frame stale" if observation is None else "Standstill no longer confirmed"
+            print(f"{reason}. Restarting positioning.", flush=True)
             self.robot.fsm.transition(REPOSITIONING)
             return
+
         stamp, points = observation
+
         if stamp <= self.entered_at or stamp == self.last_frame:
             return
+
         if (self.anchor is None or stamp - self.last_frame > POSE_MAX_AGE
                 or any(abs(a - b) > LANDMARK_TOLERANCE for p, q in zip(points, self.anchor)
                        for a, b in zip(p, q))):
             self.anchor, self.first_frame = points, stamp
+
         self.last_frame = stamp
         shoulders, hips = self.compute_ideal_posture(points)
+
         if (stamp - self.first_frame < STABLE_POSE_SECONDS or shoulders[0][1] >= hips[0][1]
                 or shoulders[0][0] == shoulders[1][0] or hips[0][0] == hips[1][0]):
+
             self.calibration.report(self.name, "stand_upright")
             return
+
         distance = self.record_user_distance()
+
         if distance is None:
             self.calibration.report(self.name, "lidar")
             return
+
         self.calibration.reference = (shoulders, hips)
         self.calibration.distance_m = distance
+        print(f"Upright posture captured. Distance from LiDAR to leg target: {distance:.2f} m.", flush=True)
+
         self.robot.fsm.transition(LASER_ZEROING)
 
 
@@ -163,12 +195,14 @@ class LaserZeroingState(CalibrationState):
         self.calibration.laser_target = (0.0, 0.0)
 
     def enter(self):
+        super().enter()
         self.reset_laser_to_base()
         self.calibration.report(self.name, "laser_feedback")
 
     def loop(self):
         if self.robot.simulate_laser_zero:
             self.calibration.simulated_zero = True
+            print("Laser zero confirmation simulated.", flush=True)
             self.robot.fsm.transition(POSTURE_CHECKING)
         else:
             self.calibration.report(self.name, "laser_feedback")

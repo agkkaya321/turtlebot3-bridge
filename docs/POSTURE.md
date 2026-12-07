@@ -79,6 +79,9 @@ At the bottom of `client/next_step/main.py`, use
 mode reads odometry, LiDAR and camera data with wheel commands disabled.
 The operator positions the robot. The camera panel shows the current state
 and the condition it is waiting for. Keep one person in front of the robot.
+The terminal prints each state on entry, including when `Main.verbose` is
+false. During calibration it also reports changes in the waiting condition,
+the captured reference distance, and simulated laser confirmation when enabled.
 
 | FSM state | Condition for advancing |
 | --- | --- |

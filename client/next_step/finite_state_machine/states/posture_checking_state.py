@@ -15,6 +15,7 @@ class PostureCheckingState(State):
         self._candidate_since = 0.0
 
     def enter(self):
+        super().enter()
         # At the state entrance, ensure that the robot is immobile
         self.robot.stop()
         self._last_message = None

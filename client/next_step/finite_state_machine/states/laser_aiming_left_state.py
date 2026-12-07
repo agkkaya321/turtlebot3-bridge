@@ -11,9 +11,3 @@ class LaserAimingLeftState(State):
     def angles_for_step(self, step_length_m, foot_spacing_m):
         """Calculate angles in radians without commanding the hardware."""
         return self.measurements.laser_angles("left", step_length_m, foot_spacing_m)
-
-    def enter(self):
-        print("Entering laser_aiming_left state")
-
-    def exit(self):
-        print("Exiting laser_aiming_left state")

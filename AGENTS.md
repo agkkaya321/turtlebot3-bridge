@@ -151,6 +151,19 @@
   via `Main(ui_url=...)`. OpenCV/MediaPipe et le modèle `.task` sont requis uniquement
   pour l'analyse de posture ; voir `docs/POSTURE.md`. Pas de validation matérielle
   de cette analyse ni de score clinique implémenté.
+- Servos: two servos on an ESP32-S3 running `main_pi.py`, plugged into the
+  Raspberry Pi over USB (serial protocol `ping`/`a`/`b`/`ab`/`etat`/`init`/
+  `init save`, 115200 baud, never DTR/RTS). `bridge/src/servo/` exposes
+  `GET /servo`, `POST /servo`, `/servo/init`, `/servo/init/save`, outside ROS;
+  503 without ESP, search again on the next request. Port search:
+  `ESP_SERVO_PORT`, `/dev/esp32`, `/dev/serial/by-id` (OpenCR and `OPENCR_PORT`
+  excluded; automatic by-id step skips `/dev/ttyUSB*`, the LiDAR adapter). Client: `servo()`, `servo_bouger()`, `servo_init()`,
+  `servo_init_save()` in `BridgeClient` and `tb3.Robot` (no wait and no resend
+  of unchanged angles inside `loop()`). Tested with a fake ESP (memory and
+  Linux pty) and in the smoke test without ESP. On 2026-12-07 the real robot
+  found the CAM board (CH343 `1a86:55d3`, USB-UART port) on `/dev/esp32` via
+  the udev rule of `docs/DEPLOIEMENT.md` and moved both servos from the UI
+  panel (Pilotage view). A faulty cable caused USB `error -71` before.
 - Capteurs portés, commande du laser, algorithmes de posture et de choix du pas,
   ainsi que leurs interfaces restent à préciser.
 - Ne pas présenter un score clinique ou une recommandation de pas comme validés.

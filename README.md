@@ -131,7 +131,7 @@ Adresse du robot par défaut : `ubuntu@192.168.1.109`. Autre adresse :
 ├── client/             Client Python, sans dépendance externe
 │   ├── tb3.py          Classe Robot à hériter : setup() / loop()
 │   ├── robot.py        BridgeClient : accès direct à l'API HTTP
-│   ├── exemples/       avancer, eviter_obstacles, carre, capteurs
+│   ├── exemples/       avancer, eviter_obstacles, carre, capteurs, servo_balayage
 │   └── test_*.py       Tests (python3 -m unittest)
 ├── ui/                 Interface web locale (server.py + index.html, sans CDN)
 └── docs/

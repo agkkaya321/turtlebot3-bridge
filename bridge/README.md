@@ -7,8 +7,8 @@ Le bridge se compile **sur le Mac avec Docker**, puis se copie sur le Raspberry 
 copie le bridge s'il a changé, vérifie le robot, lance le bridge, ouvre le tunnel
 SSH et l'interface web (voir [docs/DEPLOIEMENT.md](../docs/DEPLOIEMENT.md)).
 
-État des essais : compilation Docker ARM64, 33 tests Rust, 31 tests Python et smoke
-test du vrai binaire (HTTP, télémétrie, services absents, observation de topic, caméra
+État des essais : compilation Docker ARM64, 54 tests Rust, 31 tests Python et smoke
+test du vrai binaire (HTTP, télémétrie, services absents, servos sans ESP, observation de topic, caméra
 avec une fausse webcam ROS : JPEG décodé par libjpeg, réglages, abonnement à la demande).
 `start.sh` et l'interface ont été testés de bout en bout contre un **faux robot**
 (conteneur Ubuntu 24.04/Jazzy avec sshd et un nœud imitant le pilote). **Aucun essai
@@ -31,6 +31,7 @@ sur le robot réel n'a encore été effectué.**
 | Reset (odométrie / IMU) | service `/reset` (`std_srvs/Trigger`) | `POST /reset` |
 | N'importe quel autre topic (ex. capteur ESP32) | découvert dans le graphe ROS | `GET /topics`, `POST /watch`, `/unwatch` |
 | Caméra USB (usb_cam) | `/image_raw` (`sensor_msgs/Image`) | `GET /camera/frame`, `/camera/status`, `POST /camera/settings` |
+| 2 servos sur ESP32-S3 (`main_pi.py`) | hors ROS : port série USB | `GET /servo`, `POST /servo`, `/servo/init`, `/servo/init/save` |
 
 Les noms de services suivent ceux du nœud `turtlebot3_node` de Jazzy. Ils sont à
 confirmer sur le robot (`ros2 service list -t`, ou le diagnostic de `start.sh`).
@@ -61,9 +62,17 @@ l'ajouter à `IDL_PACKAGE_FILTER` dans le `Dockerfile`, puis recompiler.
 | `GET /camera/frame?after=N` | JPEG plus récent que l'image N (en-têtes `X-Frame-Seq`, `-Width`, `-Height`, `-Quality`, `-Encode-Ms`, `-Age-Ms`) ; `204` si rien en 2,5 s |
 | `GET /camera/status` | Pilote, abonnement, images reçues / encodées / servies, i/s, kbit/s, dernière image, réglages, erreur |
 | `POST /camera/settings` `{"width": 480, "quality": 60, "fps": 15, "rotate": 0}` | Réglages du flux à chaud (chaque champ facultatif) ; `rotate` 0/90/180/270 dans le sens horaire |
+| `GET /servo` | État de l'ESP (`a`, `b` : `c` demandé, `p` actuel, `ok` arrivé ; `init`) + `connecte`, `port` ; `503` sans ESP |
+| `POST /servo` `{"a": 120, "b": 45, "attendre": true}` | `a` et/ou `b`, entiers 0..180 (sinon `400`) ; avec `attendre`, état final quand les deux sont `ok` (`504` après 15 s) |
+| `POST /servo/init` `{"attendre": true}` | Retour à la position initiale de l'ESP |
+| `POST /servo/init/save` `{}` | Les angles demandés deviennent la position initiale (flash de l'ESP) |
 
 Les appels de service attendent au plus 2,5 s une réponse, sans bloquer la boucle
-ROS ni `/status`. `motor_power` et `sound` ne demandent pas `ready` : activer les
+ROS ni `/status`. Les routes `/servo` ne dépendent pas de ROS ni de `ready` : chaque
+requête série tourne dans son propre thread (4 au plus, sinon `503`), un ordre et sa
+réponse à la fois sous un mutex. Sans ESP, elles répondent `503`
+`{"error", "connecte": false, "port": null}` ; l'ESP est recherché à la requête suivante
+(détails : `docs/DEPLOIEMENT.md`, section servos). Un refus de l'ESP (`err …`) donne `502`. `motor_power` et `sound` ne demandent pas `ready` : activer les
 moteurs est justement le remède à « Moteurs désactivés ».
 
 ## Client Python

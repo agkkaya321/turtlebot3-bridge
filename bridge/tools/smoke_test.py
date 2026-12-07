@@ -122,6 +122,20 @@ try:
     assert outcome["seconds"] < 4, outcome
     refused("/sound", {"value": 9}, 400)
 
+    # Servo ESP absent: validation first (400), then 503 without blocking the API.
+    started = time.monotonic()
+    servo = refused("/servo", None, 503)
+    assert servo["connecte"] is False and servo["port"] is None and servo["error"], servo
+    refused("/servo", {"a": 90, "attendre": True}, 503)
+    refused("/servo/init", {"attendre": True}, 503)
+    refused("/servo/init/save", {}, 503)
+    for body in ({"a": 181}, {"b": -1}, {}, {"a": 90.5}, {"a": 90, "c": 1}):
+        refused("/servo", body, 400)
+    refused("/servo/init", {"x": 1}, 400)
+    refused("/servo/nothing", {}, 404)
+    assert time.monotonic() - started < 2, "Servo routes slow without an ESP"
+    assert json.loads(request("/status"))["status"] == "not ready"
+
     # Generic watching: the bridge sees its own /cmd_vel.
     refused("/watch", {"topic": "/nonexistent"}, 503)
     refused("/watch", {"topic": "not a topic"}, 400)
@@ -221,8 +235,8 @@ try:
         except subprocess.TimeoutExpired:
             fake.kill()
     print("Smoke test OK : HTTP, boucle ROS, not ready, refus du mouvement, zéro, "
-          "télémétrie, services absents, observation de topic, caméra (JPEG, réglages, "
-          "abonnement à la demande).", flush=True)
+          "télémétrie, services absents, servos sans ESP (503, validation), observation de "
+          "topic, caméra (JPEG, réglages, abonnement à la demande).", flush=True)
 finally:
     if process.poll() is None:
         process.send_signal(signal.SIGINT)

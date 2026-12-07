@@ -9,6 +9,9 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 # Burger manufacturer speed limit; the bridge enforces its own limit (MAX_SPEED_MPS).
 BURGER_MAX_SPEED = 0.22
+# Servo requests: first call may search for the ESP (a few seconds); waiting adds up to 15 s.
+SERVO_TIMEOUT = 5.0
+SERVO_WAIT_TIMEOUT = 20.0
 SOUNDS = {"off": 0, "on": 1, "low_battery": 2, "error": 3, "button1": 4, "button2": 5}
 
 
@@ -19,6 +22,20 @@ def _number(value, name):
     if not math.isfinite(value):
         raise ValueError(f"{name} must be finite.")
     return value
+
+
+def _angle(value, name):
+    """Servo angle: an integer (an integral float is accepted); range checked by the bridge."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Servo {name} must be an integer angle 0..180.")
+    return value
+
+
+def _servo_timeout(attendre):
+    # The bridge waits at most 15 s for arrival, plus the ESP search if it was unplugged.
+    return SERVO_WAIT_TIMEOUT if attendre else SERVO_TIMEOUT
 
 
 class BridgeError(RuntimeError):
@@ -51,6 +68,10 @@ class BridgeClient:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        return self._checked(request, timeout)
+
+    def _checked(self, request, timeout):
+        """JSON response; an HTTP error status becomes BridgeError."""
         try:
             with self._http.open(request, timeout=timeout) as response:
                 return json.load(response)
@@ -164,6 +185,38 @@ class BridgeClient:
     def reset(self):
         """Driver reset service (odometry / IMU); stops the robot first."""
         return self._post("/reset", {}, timeout=4.0)
+
+    # --- Servos (ESP32 on the robot's USB) --------------------------------
+
+    def servo(self):
+        """ESP state: {'a': {'c', 'p', 'ok'}, 'b': {...}, 'init': [a, b], 'connecte', 'port'}.
+
+        c = requested angle, p = current angle, ok = arrived and still.
+        BridgeError 503 if the ESP is not connected.
+        """
+        return self._checked(Request(self.url + "/servo"), SERVO_TIMEOUT)
+
+    def servo_bouger(self, a=None, b=None, attendre=True):
+        """Move servo a and/or b to an integer angle 0..180 (None = unchanged).
+
+        attendre=True waits until both servos have arrived (at most 15 s,
+        BridgeError 504 beyond) and returns the final state.
+        """
+        payload = {"attendre": bool(attendre)}
+        for name, value in (("a", a), ("b", b)):
+            if value is not None:
+                payload[name] = _angle(value, name)
+        if len(payload) == 1:
+            raise ValueError("Give at least one angle: a and/or b.")
+        return self._post("/servo", payload, _servo_timeout(attendre))
+
+    def servo_init(self, attendre=True):
+        """Return both servos to the initial position stored on the ESP."""
+        return self._post("/servo/init", {"attendre": bool(attendre)}, _servo_timeout(attendre))
+
+    def servo_init_save(self):
+        """Store the current requested angles as the initial position (ESP flash)."""
+        return self._post("/servo/init/save", {}, SERVO_TIMEOUT)
 
     # --- Movement ------------------------------------------------------
 

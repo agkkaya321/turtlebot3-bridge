@@ -86,6 +86,34 @@
     </div>
   </section>
 
+  <section class="card" id="servoPanel" data-panel="pilotage">
+    <h2>Servos (ESP32) <span class="right muted" id="servoPort">—</span></h2>
+    <div class="sub"><span class="dot" id="servoDot"></span><span id="servoLink">recherche de l’ESP…</span></div>
+    <table id="servoTable"></table>
+    <label class="slider">Servo A <input id="servoA" type="range" min="0" max="180" step="1" value="90"><span id="servoAVal"></span></label>
+    <div class="row">
+      <button data-servo-step="a:-10">A −10</button><button data-servo-step="a:-1">A −1</button>
+      <button data-servo-step="a:1">A +1</button><button data-servo-step="a:10">A +10</button>
+    </div>
+    <label class="slider">Servo B <input id="servoB" type="range" min="0" max="180" step="1" value="90"><span id="servoBVal"></span></label>
+    <div class="row">
+      <button data-servo-step="b:-10">B −10</button><button data-servo-step="b:-1">B −1</button>
+      <button data-servo-step="b:1">B +1</button><button data-servo-step="b:10">B +10</button>
+    </div>
+    <div class="sub">Les deux</div>
+    <div class="row">
+      <button data-servo-both="0">0°</button><button data-servo-both="90">90°</button><button data-servo-both="180">180°</button>
+      <button id="servoSweep" class="primary">Balayage 0→180→0</button>
+    </div>
+    <div class="row">
+      <button id="servoInit">Position initiale</button>
+      <button id="servoSave">Enregistrer comme position initiale</button>
+    </div>
+    <div class="note">Un ordre est envoyé au relâchement du curseur. L’ESP gère la rampe et l’anti-jeu ;
+      « ok » = arrivé et immobile. Les servos bougent réellement.</div>
+    <div class="note" id="servoMsg"></div>
+  </section>
+
   <section class="card" id="lidarPanel" data-panel="capteurs" hidden>
     <h2>LiDAR <span class="right"><select id="scanRange" aria-label="Portée affichée">
       <option value="0">auto</option><option value="1">1 m</option><option value="2">2 m</option><option value="3.5">3,5 m</option></select></span></h2>
@@ -563,6 +591,90 @@ $("#reset").onclick = () => {
   action("Reset", "/api/reset", {});
 };
 
+/* ---------- Servos (ESP32) ---------- */
+const servo = { editing: { a: false, b: false }, synced: false, sweeping: false, busy: false };
+function setServoSlider(name, value) {
+  const input = $(name === "a" ? "#servoA" : "#servoB");
+  input.value = value;
+  $(name === "a" ? "#servoAVal" : "#servoBVal").textContent = `${value}°`;
+}
+function renderServo(state, error) {
+  const connected = !error && state && state.connecte;
+  $("#servoDot").className = `dot ${connected ? "ok" : "bad"}`;
+  $("#servoLink").textContent = connected ? "ESP connecté" : `ESP non connecté${error ? " : " + error : ""}`;
+  $("#servoPort").textContent = connected ? state.port : "—";
+  if (!connected) { fillTable("#servoTable", []); servo.synced = false; return; }
+  const row = (s) => `demandé ${s.c}° · actuel ${Number(s.p).toFixed(1)}° · ${s.ok ? "ok" : "en mouvement"}`;
+  fillTable("#servoTable", [["Servo A", row(state.a)], ["Servo B", row(state.b)],
+                            ["Position initiale", `${state.init[0]}° / ${state.init[1]}°`]]);
+  for (const name of ["a", "b"]) {
+    // Follow the requested angle, except while the user is dragging or before first sync.
+    if (!servo.editing[name] && (!servo.synced || !servo.busy)) setServoSlider(name, state[name].c);
+  }
+  servo.synced = true;
+}
+async function pollServo() {
+  if (activeView !== "pilotage" || document.hidden) return;
+  try { renderServo(await api("/api/servo")); }
+  catch (error) { renderServo(null, error.message); }
+}
+async function servoOrder(label, path, body) {
+  servo.busy = true;
+  $("#servoMsg").textContent = `${label}…`;
+  try {
+    const state = await api(path, body);
+    $("#servoMsg").textContent = `${label} : ok`;
+    if (state.a) renderServo(state);
+    return true;
+  } catch (error) {
+    $("#servoMsg").textContent = `${label} : ${error.message}`;
+    toast(`${label} : ${error.message}`);
+    return false;
+  } finally {
+    servo.busy = false;
+  }
+}
+for (const name of ["a", "b"]) {
+  const input = $(name === "a" ? "#servoA" : "#servoB");
+  input.addEventListener("input", () => { servo.editing[name] = true; setServoSlider(name, input.value); });
+  input.addEventListener("change", async () => {
+    await servoOrder(`Servo ${name.toUpperCase()} → ${input.value}°`, "/api/servo", { [name]: Number(input.value) });
+    servo.editing[name] = false;
+  });
+}
+document.querySelectorAll("[data-servo-step]").forEach((b) => b.addEventListener("click", () => {
+  const [name, step] = b.dataset.servoStep.split(":");
+  const input = $(name === "a" ? "#servoA" : "#servoB");
+  const value = Math.max(0, Math.min(180, Number(input.value) + Number(step)));
+  setServoSlider(name, value);
+  servoOrder(`Servo ${name.toUpperCase()} → ${value}°`, "/api/servo", { [name]: value });
+}));
+document.querySelectorAll("[data-servo-both]").forEach((b) => b.addEventListener("click", () => {
+  const value = Number(b.dataset.servoBoth);
+  setServoSlider("a", value); setServoSlider("b", value);
+  servoOrder(`Servos → ${value}°`, "/api/servo", { a: value, b: value });
+}));
+$("#servoInit").onclick = () => servoOrder("Position initiale", "/api/servo/init", { attendre: false });
+$("#servoSave").onclick = () => {
+  const a = $("#servoA").value, b = $("#servoB").value;
+  if (!confirm(`Enregistrer les angles demandés comme position initiale (flash de l’ESP) ?`)) return;
+  servoOrder(`Position initiale enregistrée (${a}° / ${b}°)`, "/api/servo/init/save", {});
+};
+$("#servoSweep").onclick = async () => {
+  if (servo.sweeping) { servo.sweeping = false; return; }
+  servo.sweeping = true;
+  $("#servoSweep").textContent = "Arrêter le balayage";
+  const angles = [0, 30, 60, 90, 120, 150, 180, 150, 120, 90, 60, 30, 0];
+  for (const angle of angles) {
+    if (!servo.sweeping) break;
+    setServoSlider("a", angle); setServoSlider("b", angle);
+    // attendre: the bridge answers once both servos report ok (at most 15 s).
+    if (!await servoOrder(`Balayage ${angle}°`, "/api/servo", { a: angle, b: angle, attendre: true })) break;
+  }
+  servo.sweeping = false;
+  $("#servoSweep").textContent = "Balayage 0→180→0";
+};
+
 function renderServices() {
   for (const [key, service] of Object.entries(telemetry.services || {})) {
     const dot = document.getElementById(`svc-${key}`);
@@ -946,13 +1058,16 @@ async function boot() {
     $("#topics").textContent = "Les topics seront disponibles à la connexion du bridge.";
     $("#sysOut").textContent = "Aperçu local. Pour connecter le robot, lancez ./start.sh depuis la racine du projet.";
     $("#driveMsg").textContent = "Commandes désactivées en aperçu.";
-    document.querySelectorAll(".pad button, #globalStop, #wheelsHold, [data-motor], [data-sound], #reset, #camPreset, #camRotate, #checkBtn, #logBtn, #restartBtn, #stopBridgeBtn, #watchBtn, #refreshTopics").forEach(el => { el.disabled = true; el.title = "Disponible à la connexion du robot"; });
+    $("#servoLink").textContent = "Servos disponibles à la connexion du robot.";
+    document.querySelectorAll(".pad button, #globalStop, #wheelsHold, [data-motor], [data-sound], #reset, #camPreset, #camRotate, #checkBtn, #logBtn, #restartBtn, #stopBridgeBtn, #watchBtn, #refreshTopics, #servoPanel button, #servoPanel input").forEach(el => { el.disabled = true; el.title = "Disponible à la connexion du robot"; });
     return;
   }
   pollStatus(); pollTelemetry(); refreshTopics();
   setInterval(pollStatus, 500);
   setInterval(pollTelemetry, 200);
   setInterval(refreshTopics, 5000);
+  pollServo();
+  setInterval(pollServo, 500);
   cameraLoop(); pollCamera(); pollCalibration();
   setInterval(renderCamera, 500);
   setInterval(pollCamera, 2000);

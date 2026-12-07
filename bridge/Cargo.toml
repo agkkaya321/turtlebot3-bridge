@@ -13,3 +13,5 @@ serde_json = "1"
 ctrlc = { version = "3.4", features = ["termination"] }
 futures = "0.3"
 nix = { version = "0.29", features = ["signal", "process"] }
+# ESP32 servos over USB serial; no libudev (Docker aarch64 cross-build).
+serialport = { version = "4", default-features = false }

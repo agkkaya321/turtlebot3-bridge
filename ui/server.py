@@ -80,8 +80,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         for name, value in (extra or {}).items():
             self.send_header(name, value)
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # The browser dropped the request (camera view changed, tab closed): nothing to send.
+            self.close_connection = True
 
     def body(self, max_size=MAX_BODY):
         length = int(self.headers.get("Content-Length") or 0)
@@ -97,8 +101,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(413, {"error": str(error)})
         request = Request(ARGS.bridge + path, data=data, method=method,
                           headers={"Content-Type": "application/json"})
+        # /servo with "attendre" may take up to 15 s on the bridge.
+        timeout = 20 if path.startswith("/servo") else 5
         try:
-            with opener.open(request, timeout=5) as response:
+            with opener.open(request, timeout=timeout) as response:
                 return self.send(response.status, response.read(),
                                  response.headers.get("Content-Type", "application/json"),
                                  frame_headers(response.headers))

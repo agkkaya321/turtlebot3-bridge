@@ -20,11 +20,11 @@ class PreviewTests(unittest.TestCase):
         return handler.send.call_args.args
 
     def test_preview_blocks_robot_reads_and_actions(self):
-        for path in ['/api/status', '/api/telemetry', '/api/camera/frame',
+        for path in ['/api/status', '/api/telemetry', '/api/camera/frame', '/api/servo',
                      '/local/log', '/local/check']:
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 503)
-        for path in ['/api/velocity', '/api/stop', '/local/restart',
+        for path in ['/api/velocity', '/api/stop', '/api/servo', '/api/servo/init', '/local/restart',
                      '/local/start', '/local/stop', '/local/posture', '/local/calibration']:
             with self.subTest(path=path):
                 self.assertEqual(self.request('POST', path)[0], 403)
@@ -42,6 +42,20 @@ class PreviewTests(unittest.TestCase):
                      '/assets/missing.css', '/assets/fonts']:
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 404)
+
+
+class ClosedClientTests(unittest.TestCase):
+    def test_client_gone_is_not_an_error(self):
+        handler = object.__new__(server.Handler)
+        handler.request_version = 'HTTP/1.1'
+        handler.requestline = 'GET /api/camera/frame HTTP/1.1'
+        handler.command = 'GET'
+        handler.client_address = ('127.0.0.1', 0)
+        handler.close_connection = False
+        handler.wfile = Mock()
+        handler.wfile.write.side_effect = BrokenPipeError(32, 'Broken pipe')
+        handler.send(200, b'jpeg', 'image/jpeg')
+        self.assertTrue(handler.close_connection)
 
 
 if __name__ == '__main__':

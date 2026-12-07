@@ -63,6 +63,8 @@ class Robot(abc.ABC):
         self._offline_since = {}   # By request type: read or send.
         self._last_overrun = -math.inf
         self.cycle_timings_ms = {}
+        self._in_loop = False
+        self._servo_sent = {"a": None, "b": None}   # Last angles accepted by the bridge.
 
     # --- Override in subclasses ------------------------------------
 
@@ -119,7 +121,9 @@ class Robot(abc.ABC):
                     self.cycle_timings_ms["ready"] = (time.perf_counter() - phase) * 1000
                 if not self._paused:
                     phase = time.perf_counter()
+                    self._in_loop = True
                     self.loop()
+                    self._in_loop = False
                     self.cycle_timings_ms["loop"] = (time.perf_counter() - phase) * 1000
                     phase = time.perf_counter()
                     self._network(self._send)
@@ -362,6 +366,45 @@ class Robot(abc.ABC):
     def status(self):
         """Bridge state: status, reason, ros_alive, supervisor."""
         return self.bridge.status()
+
+    # --- Servos (ESP32 on the robot's USB; not affected by --dry-run) ---------
+
+    def servo(self):
+        """ESP state: a/b {'c': requested, 'p': current, 'ok': arrived}, init, connecte, port."""
+        return self.bridge.servo()
+
+    def servo_bouger(self, a=None, b=None, attendre=None):
+        """Move servo a and/or b (integer 0..180, None = unchanged).
+
+        attendre=None waits for arrival in setup() but not in loop(), which must
+        not block. Without waiting, only angles that changed since the last
+        accepted order are sent, so calling it every cycle does not flood the ESP.
+        Returns the bridge reply, or None if nothing had to be sent.
+        """
+        if attendre is None:
+            attendre = not self._in_loop
+        wanted = {"a": a, "b": b}
+        if not attendre:
+            wanted = {name: angle for name, angle in wanted.items()
+                      if angle is not None and angle != self._servo_sent[name]}
+            if not wanted:
+                return None
+        reply = self.bridge.servo_bouger(wanted.get("a"), wanted.get("b"), attendre=attendre)
+        for name, angle in wanted.items():
+            if angle is not None:
+                self._servo_sent[name] = angle
+        return reply
+
+    def servo_init(self, attendre=None):
+        """Return to the initial position (same attendre rule as servo_bouger)."""
+        if attendre is None:
+            attendre = not self._in_loop
+        self._servo_sent = {"a": None, "b": None}
+        return self.bridge.servo_init(attendre=attendre)
+
+    def servo_init_save(self):
+        """The requested angles become the initial position (kept by the ESP)."""
+        return self.bridge.servo_init_save()
 
     # --- Time and states ----------------------------------------------------
 

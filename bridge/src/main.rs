@@ -5,6 +5,7 @@ mod health;
 mod http;
 mod ros;
 mod sensors;
+mod servo;
 mod services;
 mod state;
 mod supervisor;
@@ -37,12 +38,15 @@ fn main() -> BridgeResult<()> {
     let (commands, receiver) = mpsc::sync_channel(8);
     // Caméra : thread d'encodage indépendant, pilote usb_cam géré par la boucle ROS.
     let mut camera = camera::Camera::from_env(&config.namespace, running.clone());
+    // Servo ESP over USB serial: optional, searched on each request until found.
+    let servo = Arc::new(servo::Esp::from_env());
     http::start(
         &config.bind,
         commands,
         status.clone(),
         telemetry.clone(),
         camera.hub(),
+        servo.clone(),
         (config.max_speed, config.max_angular()),
         running.clone(),
     )?;
@@ -52,6 +56,7 @@ fn main() -> BridgeResult<()> {
         config.bind, config.velocity_topic, config.max_speed
     );
     eprintln!("{}", camera.describe());
+    eprintln!("Servo ESP: {}", servo.describe());
 
     while running.load(Ordering::SeqCst) {
         match ros::run(

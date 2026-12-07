@@ -41,7 +41,8 @@ Options de `Robot.main()` : `--url` (défaut `http://127.0.0.1:8000`), `--hz` (t
 seconde, défaut 10), `--dry-run`. Dans un script, `MonRobot().run()` fait la même chose
 avec les valeurs par défaut, et `MonRobot(hz=20, dry_run=True).run()` les change.
 
-Exemples fournis dans `client/exemples/` : `avancer.py`, `eviter_obstacles.py`, `carre.py`, `capteurs.py`.
+Exemples fournis dans `client/exemples/` : `avancer.py`, `eviter_obstacles.py`, `carre.py`, `capteurs.py`,
+`servo_balayage.py` (servos de l'ESP32).
 
 ## Ce que fait `run()` à chaque tour
 
@@ -253,6 +254,47 @@ Ces actions sont exécutées **tout de suite** et attendent la réponse du robot
 | `status()` | État du bridge : `status`, `reason`… |
 
 En `--dry-run`, ces actions sont réellement exécutées (seul le mouvement est désactivé).
+
+## Servos (ESP32 en USB sur le robot)
+
+Deux servos branchés sur un ESP32-S3 (`main_pi.py`), relié en USB au Raspberry Pi.
+L'ESP gère seul le mouvement (rampe, anti-jeu, maintien) ; le bridge transmet les ordres.
+Angles **entiers de 0 à 180**. Servo `a` = servo 1 (GPIO5), `b` = servo 2 (GPIO6).
+
+| Méthode | Effet |
+|---|---|
+| `servo()` | État : `a` et `b` (`c` angle demandé, `p` angle actuel, `ok` arrivé et immobile), `init`, `connecte`, `port` |
+| `servo_bouger(a=None, b=None)` | Un servo ou les deux (`None` = inchangé) |
+| `servo_init()` | Retour à la position initiale enregistrée dans l'ESP |
+| `servo_init_save()` | Les angles demandés deviennent la position initiale (gardée après redémarrage) |
+
+- Dans `setup()`, `servo_bouger()` et `servo_init()` **attendent** que les deux servos soient
+  arrivés (15 s au plus). Dans `loop()`, ils **n'attendent pas** : on suit `servo()["a"]["ok"]`.
+  `attendre=True` / `False` force l'un ou l'autre.
+- Dans `loop()`, un angle n'est renvoyé que s'il a changé : on peut appeler
+  `servo_bouger(a=angle)` à chaque tour sans inonder l'ESP.
+- ESP absent ou débranché : `BridgeError` avec `.code == 503`. Il est recherché à nouveau
+  à l'appel suivant (rebrancher suffit). Angle hors 0..180 : `.code == 400` ;
+  servos pas arrivés en 15 s : `.code == 504`.
+- `--dry-run` ne bloque pas les servos : ils bougent vraiment.
+- Si l'ESP redémarre pendant le programme, il revient à sa position initiale mais `tb3`
+  croit l'angle déjà envoyé : appeler `servo_init()` (oublie les angles envoyés) ou comparer
+  avec `servo()["a"]["c"]`.
+
+```python
+class Viser(Robot):
+    def setup(self):
+        self.servo_bouger(a=90, b=45)          # attend l'arrivée
+
+    def loop(self):
+        d = self.front_distance()
+        if d is not None:
+            self.servo_bouger(a=60 if d < 0.5 else 120)   # envoyé seulement si l'angle change
+```
+
+Exemple complet : `python3 exemples/servo_balayage.py --dry-run` (balayage 0→180→0 par pas
+de 30°, sans attendre ROS). Sans `tb3`, `BridgeClient` a les mêmes méthodes
+(`attendre=True` par défaut).
 
 ## Temps et états
 
@@ -498,6 +540,7 @@ les durées du dernier tour restent accessibles dans `robot.cycle_timings_ms`.
 | `Consigne trop rapide` | Une roue dépasse la limite ; réduire la vitesse ou la rotation |
 | `Tour trop lent` | `loop()` contient un `sleep()`, une action lente, ou le Wi-Fi est lent |
 | `TypeError: '<' not supported … NoneType` | Capteur à `None` : tester `is not None` avant de comparer |
+| `BridgeError` 503 `ESP servo not connected` | ESP non branché, ou port introuvable : voir `docs/DEPLOIEMENT.md` (servos) |
 
 ## Accès bas niveau
 

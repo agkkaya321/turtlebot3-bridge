@@ -77,7 +77,42 @@ le suivant libre est utilisé.
 
 Rien n'est chargé depuis internet : l'interface fonctionne sur le réseau isolé du robot.
 
-## 4. Premier déplacement
+## 4. Servos ESP32 (facultatif)
+
+Un ESP32-S3 avec `main_pi.py` (2 servos) peut être branché en USB sur le Raspberry Pi.
+Le bridge démarre et conduit normalement sans lui ; les routes `/servo` répondent alors 503.
+Il est recherché à chaque requête tant qu'il n'est pas trouvé, et après un débranchement :
+
+1. `ESP_SERVO_PORT` dans `~/bridge/robot.env`, s'il est défini ;
+2. `/dev/esp32` (règle udev ci-dessous) ;
+3. `/dev/serial/by-id/*` dont le nom contient `MicroPython`, `Espressif`, `1a86` ou `Adafruit`,
+   sauf s'il pointe vers `/dev/ttyUSB*` : l'adaptateur du LiDAR (souvent un CH340, VID 1a86
+   lui aussi) y est, et le sonder perturberait le LiDAR. Les deux cartes ESP apparaissent
+   en `/dev/ttyACM*` ; sinon, utiliser `ESP_SERVO_PORT` ou `/dev/esp32`.
+
+Le port n'est retenu que s'il répond `pong servo-esp` à `ping`. L'OpenCR n'est jamais
+ouvert : noms `ROBOTIS`/`OpenCR` dans `/dev/serial/by-id`, et `OPENCR_PORT`
+(défaut `/dev/ttyACM0`) sont exclus, même via `ESP_SERVO_PORT` ou `/dev/esp32`.
+DTR et RTS sont baissés à l'ouverture (sur la carte CAM, ils redémarrent l'ESP).
+
+Règle udev (une fois, sur le robot, avec `sudo`) : nom stable `/dev/esp32` et droits
+d'accès. Sans elle, le port est réservé au groupe `dialout`, dont `ubuntu` ne fait pas
+partie sur ce robot (« Permission denied »). Règle installée sur le robot le 07/12/2026 :
+
+```bash
+# Carte ESP32-S3 CAM, prise USB-UART (CH343, 1a86:55d3) ; Feather sous MicroPython : VID 303a
+echo 'SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", SYMLINK+="esp32", MODE="0666"' \
+  | sudo tee /etc/udev/rules.d/99-esp32.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+ls -l /dev/esp32
+```
+
+Vérifier que ni l'OpenCR ni le LiDAR n'ont ce VID (`ls -l /dev/serial/by-id/`, `lsusb`)
+avant d'ajouter la règle ; sinon ajouter `ATTRS{idProduct}=="…"` (lu avec `lsusb`).
+Rien à installer d'autre : le bridge lit le port lui-même. Test depuis le Mac, tunnel ouvert :
+`curl -s http://127.0.0.1:8000/servo`.
+
+## 5. Premier déplacement
 
 Placer le robot sur un support stable, roues dégagées, et fermer les autres outils
 de commande de vitesse (teleop). Attendre `ready` en haut de l'interface : la
@@ -100,6 +135,10 @@ s'affiche à côté. « Moteurs désactivés » : bouton **Activer** dans Action
 | Vidéo saccadée | Réglage **Fluide** dans l'interface ; Wi-Fi chargé ou robot loin du point d'accès |
 | Caméra : usb_cam refuse 1280×720 | `CAMERA_SOURCE_SIZE=640x480` dans robot.env (modes : `v4l2-ctl --list-formats-ext`) |
 | Personne coupée en haut ou en bas | Webcam montée en portrait + rotation 90° dans l'interface, ou reculer le robot |
+| `/servo` : 503 `no serial port found` | ESP non branché ou câble USB charge seule ; `ls -l /dev/serial/by-id/` sur le robot, puis `ESP_SERVO_PORT=` ou règle udev |
+| ESP absent de `lsusb`, `journalctl -k` : `error -71` / `unable to enumerate` | Liaison USB défaillante : changer de câble (cause trouvée le 07/12), puis de prise |
+| `/servo` : `Permission denied` / `dialout` | `groups` doit contenir `dialout` : `sudo usermod -aG dialout ubuntu`, puis se reconnecter et `./start.sh stop` / `./start.sh` |
+| `/servo` : `not a servo ESP` ou `no reply` | `main_pi.py` absent de l'ESP, ou autre programme qui occupe le port |
 
 Le même diagnostic sans `start.sh`, depuis le Mac :
 

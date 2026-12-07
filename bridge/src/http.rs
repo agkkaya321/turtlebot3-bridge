@@ -1,6 +1,7 @@
 //! HTTP API, separate from the ROS loop and supervision.
 use crate::{
     camera::{self, Hub},
+    servo::{self, Esp},
     config::{LEASE, PERIOD, SERVICE_TIMEOUT},
     state::{self, Command, Request as RosRequest, SharedStatus, SharedTelemetry},
     velocity::Velocity,
@@ -25,7 +26,8 @@ const MAX_BODY: usize = 512;
 const READERS: usize = 4;
 const ROUTES: &str = "GET /ready /status /telemetry /topics ; POST /speed /velocity /wheels \
                       /stop /motor_power /sound /reset /watch /unwatch ; caméra : GET /camera/frame \
-                      /camera/status ; POST /camera/settings";
+                      /camera/status ; POST /camera/settings ; servos : GET /servo ; \
+                      POST /servo /servo/init /servo/init/save";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,6 +78,7 @@ struct Shared {
     status: SharedStatus,
     telemetry: SharedTelemetry,
     camera: Arc<Hub>,
+    servo: Arc<Esp>,
     max_speed: f64,
     max_angular: f64,
 }
@@ -197,6 +200,10 @@ fn handle_request(mut request: Request, shared: &Shared) {
         camera::http::handle(request, &path, &shared.camera);
         return;
     }
+    if path == "/servo" || path.starts_with("/servo/") {
+        servo::http::handle(request, &path, &shared.servo);
+        return;
+    }
     if method == Method::Get {
         match path.as_str() {
             "/ready" => {
@@ -316,6 +323,7 @@ pub fn start(
     status: SharedStatus,
     telemetry: SharedTelemetry,
     camera: Arc<Hub>,
+    servo: Arc<Esp>,
     limits: (f64, f64),
     running: Arc<AtomicBool>,
 ) -> BridgeResult<()> {
@@ -325,6 +333,7 @@ pub fn start(
         status,
         telemetry,
         camera,
+        servo,
         max_speed: limits.0,
         max_angular: limits.1,
     };

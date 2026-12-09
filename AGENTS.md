@@ -57,6 +57,17 @@
   then returns home. No camera, LiDAR or wheel commands. Use `--dry-run` for
   an offline preview. A increasing downward and B increasing toward the
   person's left are mounting assumptions in the script.
+- `python3 client/next_step/laser_aiming_for_successive_footstep.py --dry-run`
+  previews three timed floor targets (left, right, left). Each target is
+  0.25 m closer to the stationary robot than the previous target line by
+  default. Omit `--dry-run` to run the same sequence through the bridge.
+  The servos return home between targets and at the end.
+- `client/next_step/lidar_footsteps_same_line.py` and
+  `lidar_footsteps_successive.py` read one fresh pair for a floor-plan
+  preview. The cluster means, their midpoint, and their lateral spacing
+  determine both plans. Each command prints ground coordinates and beam
+  angles from the initial snapshot. The walking direction points from the
+  midpoint toward the robot. These scripts only read bridge telemetry.
 - **`build-client.sh`** bundles the macOS client with PyInstaller into
   `build/nextstep/` (Python, OpenCV, MediaPipe and the model included). Keep
   the entire directory to run it; `build/` is ignored by Git. The bridge and

@@ -150,6 +150,28 @@ a common horizontal origin. On an empty floor, mark both expected targets
 and record the forward and lateral error of each laser spot. This will
 help determine whether to account for the emitter offset when aiming.
 
+### Preview floor placements from detected legs
+
+With the HTTP tunnel open and the robot stationary, run either command.
+Set `BRIDGE_URL` to the tunnel URL if the bridge uses a different port.
+
+```bash
+python3 client/next_step/lidar_footsteps_same_line.py
+python3 client/next_step/lidar_footsteps_successive.py
+```
+
+Each script waits up to 10 seconds for two leg candidates in a scan at most
+0.5 seconds old. It prints the mean (x, y) of each cluster and the midpoint
+of those two means. Each cluster contributes equally regardless of ray count.
+The person is assumed to face the robot. The direction of travel runs from
+that midpoint toward the robot, including for an off-center starting position.
+Foot 1 is the person's left. Lateral spacing is the measured separation
+perpendicular to the direction of travel. With the default 0.25 m advance,
+the first scenario places both feet on the 0.25 m line. The second places
+left, right and left at advances of 0.25, 0.50 and 0.75 m. Output is a
+geometric preview from the initial scan. It includes each floor point and
+its yaw and pitch in degrees. Both commands use read-only telemetry.
+
 Mechanical calibration uses the fixed home previously stored on the ESP.
 On 2026-12-09 the operator reported that the laser and camera share the
 same orientation at the saved home. The ESP display showed A (tilt) at 8°

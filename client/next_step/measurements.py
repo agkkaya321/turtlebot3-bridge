@@ -160,6 +160,12 @@ class Measurements:
         """Return beam pitch and yaw for the next placement of the anatomical foot."""
         longitudinal = self.longitudinal_distance_m(step_length_m, person_distance_m)
         lateral = self.lateral_offset_m(foot, foot_spacing_m)
+        return self.angles_to_ground_point(longitudinal, lateral)
+
+    def angles_to_ground_point(self, longitudinal: float, lateral: float) -> LaserAngles:
+        """Beam angles to a floor point in the robot's (forward, left) frame."""
+        if _finite(longitudinal) <= 0:
+            raise ValueError("The ground target must be in front of the laser.")
         ground = self.ground_distance_m(longitudinal, lateral)
         return LaserAngles(
             pitch_rad=self.vertical_angle_rad(ground),

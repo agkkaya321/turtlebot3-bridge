@@ -53,8 +53,8 @@ def axes_for_pair(scan_result) -> AxisFrame | None:
 REFERENCE_AXES = AxisFrame.from_horizontal_direction(0.999, -0.047)
 
 
-def measure_axis(bridge, timeout=10.0) -> AxisFrame | None:
-    """Return the frame from a fresh pair, or None if the measurement times out."""
+def capture_pair(bridge, timeout=10.0):
+    """Return one analyzed scan containing a fresh, unambiguous pair."""
     deadline = time.monotonic() + timeout
     last_reason = None
     while time.monotonic() < deadline:
@@ -70,19 +70,8 @@ def measure_axis(bridge, timeout=10.0) -> AxisFrame | None:
             continue
         result = analyze_scan(scan)
         selected = result["selected_clusters"]
-        frame = axes_for_pair(result)
-        if frame is not None:
-            forward, left = result["target"]
-            distance = math.hypot(forward, left)
-            for index in selected:
-                x, y = result["clusters"][index - 1]["center"]
-                print(f"Leg candidate {index}: ({x:+.3f}, {y:+.3f}) m")
-            print(f"Midpoint: ({forward:+.3f}, {left:+.3f}) m, distance {distance:.3f} m")
-            for name, vector in (("X", frame.x), ("Y", frame.y), ("Z", frame.z)):
-                print(f"+{name} unit vector (forward, left, up): "
-                      f"({vector[0]:+.3f}, {vector[1]:+.3f}, {vector[2]:+.3f})")
-            print(f"Bearing from LiDAR forward: {math.degrees(math.atan2(left, forward)):+.1f} deg")
-            return frame
+        if len(selected) == 2:
+            return result
         reason = "no fresh scan" if scan is None else result["reason"].replace("_", " ")
         if len(selected) == 1:
             reason = "only one leg candidate"
@@ -90,8 +79,27 @@ def measure_axis(bridge, timeout=10.0) -> AxisFrame | None:
             print(f"Waiting for two leg candidates: {reason}.", flush=True)
             last_reason = reason
         time.sleep(0.2)
-    print("No axis measured before timeout.", file=sys.stderr)
     return None
+
+
+def measure_axis(bridge, timeout=10.0) -> AxisFrame | None:
+    """Return the frame from a fresh pair, or None if the measurement times out."""
+    result = capture_pair(bridge, timeout)
+    if result is None:
+        print("No axis measured before timeout.", file=sys.stderr)
+        return None
+    frame = axes_for_pair(result)
+    forward, left = result["target"]
+    distance = math.hypot(forward, left)
+    for index in result["selected_clusters"]:
+        x, y = result["clusters"][index - 1]["center"]
+        print(f"Leg candidate {index}: ({x:+.3f}, {y:+.3f}) m")
+    print(f"Midpoint: ({forward:+.3f}, {left:+.3f}) m, distance {distance:.3f} m")
+    for name, vector in (("X", frame.x), ("Y", frame.y), ("Z", frame.z)):
+        print(f"+{name} unit vector (forward, left, up): "
+              f"({vector[0]:+.3f}, {vector[1]:+.3f}, {vector[2]:+.3f})")
+    print(f"Bearing from LiDAR forward: {math.degrees(math.atan2(left, forward)):+.1f} deg")
+    return frame
 
 
 if __name__ == "__main__":

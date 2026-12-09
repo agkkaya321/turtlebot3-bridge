@@ -132,6 +132,11 @@ autres publishers de vitesse, puis vérifier l'arrêt et le sens du mouvement à
 
 ## Démarrage et relance automatiques du bringup
 
+The launcher uses an explicit `OPENCR_PORT` from the robot configuration,
+otherwise the unique OpenCR link under `/dev/serial/by-id/`, with
+`/dev/ttyACM0` as a fallback. The supervisor passes this port to the ROS
+launch argument `usb_port`. The servo driver excludes the same port.
+
 ROS 2 n'a pas de serveur central à lancer comme `roscore`. Avec `ROS_AUTOSTART=true`
 (défaut), le bridge lance `ros2 launch turtlebot3_bringup robot.launch.py` s'il ne
 détecte aucun pilote après cinq secondes, le relance s'il se termine ou si l'odométrie

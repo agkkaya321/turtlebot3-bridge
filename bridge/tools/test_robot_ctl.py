@@ -11,6 +11,32 @@ import tempfile
 import unittest
 
 
+class OpenCRPortTests(unittest.TestCase):
+    def test_swapped_ports_and_explicit_override(self):
+        script = Path(__file__).resolve().parents[1] / "opencr-port.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            dev = Path(tmp)
+            by_id = dev / "serial" / "by-id"
+            by_id.mkdir(parents=True)
+            for name in ("ttyACM0", "ttyACM1"):
+                (dev / name).touch()
+            (dev / "esp32").symlink_to(dev / "ttyACM0")
+            board = by_id / "usb-ROBOTIS_OpenCR"
+            board.symlink_to(dev / "ttyACM1")
+            for configured, expected in (("", board), (dev / "ttyACM1", dev / "ttyACM1"),
+                                         (dev / "ttyACM0", None)):
+                with self.subTest(configured=configured):
+                    result = subprocess.run(
+                        ["bash", "-c", 'source "$1"; resolve_opencr_port "$2" && echo "$OPENCR_PORT"',
+                         "test", str(script), tmp], capture_output=True, text=True,
+                        env=dict(os.environ, OPENCR_PORT=str(configured), ESP_SERVO_PORT=""))
+                    if expected is None:
+                        self.assertNotEqual(result.returncode, 0)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout.strip(), str(expected))
+
+
 class StartTests(unittest.TestCase):
     def run_start(self, setup="", binary=None):
         source = Path(__file__).with_name("robot_ctl.sh").read_text()

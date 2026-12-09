@@ -15,4 +15,7 @@ fi
 if [ -f ./robot.env ]; then
     source ./robot.env
 fi
+source ./opencr-port.sh
+resolve_opencr_port
+echo "OpenCR port: $OPENCR_PORT"
 exec ./target/release/turtlebot-speed-bridge

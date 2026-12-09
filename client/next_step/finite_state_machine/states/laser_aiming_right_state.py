@@ -1,13 +1,5 @@
-from ..state import State
+from .laser_aiming_state import LaserAimingState
 
-class LaserAimingRightState(State):
-    def __init__(self, robot=None):
-        super().__init__("laser_aiming_right", robot)
 
-    @property
-    def angle_limits(self):
-        return self.measurements.laser_angle_limits("right")
-
-    def angles_for_step(self, step_length_m, foot_spacing_m):
-        """Calculate angles in radians without commanding the hardware."""
-        return self.measurements.laser_angles("right", step_length_m, foot_spacing_m)
+class LaserAimingRightState(LaserAimingState):
+    foot = "right"

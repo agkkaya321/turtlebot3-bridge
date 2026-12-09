@@ -77,7 +77,8 @@ class PostureStore:
                 "repositioning", "reference_capture", "laser_zeroing", "posture_checking"):
             raise ValueError("Invalid calibration phase.")
         if packet.get("waiting") not in ("framing", "standstill", "new_frame", "stand_upright",
-                                          "lidar", "laser_feedback", "tracking"):
+                                          "lidar", "laser_feedback", "laser_home_setup",
+                                          "laser_center", "laser_error", "tracking"):
             raise ValueError("Invalid calibration status.")
         stamp = packet.get("timestamp")
         if packet.get("camera_error") is not None and not isinstance(packet["camera_error"], str):
@@ -95,7 +96,12 @@ class PostureStore:
                     for p in segment) for segment in reference)
         ):
             raise ValueError("Invalid reference segments.")
-        if packet.get("laser_target") not in (None, [0, 0]) or type(packet.get("simulated_zero")) is not bool:
+        target = packet.get("laser_target")
+        if target is not None and not (isinstance(target, list) and len(target) == 2
+                                       and all(number(angle) for angle in target)
+                                       and abs(target[0]) <= 90 and target[1] == 0):
+            raise ValueError("Invalid level laser reference.")
+        if type(packet.get("simulated_zero")) is not bool or type(packet.get("servo_home_reached", False)) is not bool:
             raise ValueError("Invalid laser zero status.")
         score = packet.get("score")
         if score is not None and (type(score) is not int or not 0 <= score <= 100

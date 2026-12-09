@@ -46,12 +46,16 @@ class PostureStoreTests(unittest.TestCase):
         store = PostureStore()
         packet = dict(phase="posture_checking", waiting="tracking", timestamp=100,
                       score=70, score_time=99.9, distance_m=2, simulated_zero=True,
-                      reference=[[[.6, .3], [.4, .3]], [[.55, .6], [.45, .6]]], laser_target=[0, 0])
+                      reference=[[[.6, .3], [.4, .3]], [[.55, .6], [.45, .6]]], laser_target=[-8.5, 0])
         with patch("posture.time.monotonic", return_value=100):
             store.update_calibration(packet)
             self.assertEqual(store.calibration_snapshot()["score"], 70)
+            self.assertEqual(store.calibration_snapshot()["laser_target"], [-8.5, 0])
             with self.assertRaises(ValueError):
                 store.update_calibration({**packet, "reference": []})
+            for target in ([90.1, 0], [0, 1], [False, 0]):
+                with self.assertRaises(ValueError):
+                    store.update_calibration({**packet, "laser_target": target})
         with patch("posture.time.monotonic", return_value=101):
             self.assertIsNone(store.calibration_snapshot()["score"])
         with patch("posture.time.monotonic", return_value=103):

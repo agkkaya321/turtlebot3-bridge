@@ -74,8 +74,14 @@ cmd_check() {
     fi
 
     title "Hardware"
+    if [ -f "$DIR/opencr-port.sh" ]; then
+        source "$DIR/opencr-port.sh"
+        resolve_opencr_port || { bad "Conflicting OpenCR port configuration"; return 1; }
+    fi
     local opencr="${OPENCR_PORT:-/dev/ttyACM0}"
-    if [ -e "$opencr" ]; then ok "OpenCR board: $opencr"; else bad "OpenCR missing ($opencr): check USB cable / power"; fi
+    if [[ "$opencr" -ef /dev/esp32 ]]; then bad "Configured OpenCR port $opencr points to the servo ESP"
+    elif [ -e "$opencr" ]; then ok "OpenCR port: $opencr"
+    else bad "OpenCR missing ($opencr): check USB cable / power"; fi
     if ls /dev/ttyUSB* >/dev/null 2>&1; then ok "LiDAR : $(ls /dev/ttyUSB* | tr '\n' ' ')"; else warn "No /dev/ttyUSB*: is the LiDAR connected?"; fi
     if id -nG | grep -qw dialout; then ok "User belongs to the dialout group"; else warn "$(whoami) is not in dialout: serial access may be denied"; fi
 

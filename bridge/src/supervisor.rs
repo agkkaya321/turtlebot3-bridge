@@ -143,6 +143,11 @@ impl Supervisor {
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .process_group(0);
+        if let Ok(port) = std::env::var("OPENCR_PORT") {
+            if !port.is_empty() {
+                command.arg(format!("usb_port:={port}"));
+            }
+        }
         if !config.namespace.is_empty() {
             command.arg(format!("namespace:={}", config.namespace));
         }

@@ -15,7 +15,7 @@ ANGLES = list(range(0, 181, 30)) + list(range(150, -1, -30))   # 0, 30 … 180 �
 class Balayage(Robot):
     def setup(self):
         self.log("servos:", self.servo())
-        self.servo_bouger(a=ANGLES[0], b=ANGLES[0])   # in setup(): waits for arrival
+        self.move_servo(a=ANGLES[0], b=ANGLES[0])   # in setup(): waits for arrival
         self.step = 1
 
     def loop(self):
@@ -29,7 +29,7 @@ class Balayage(Robot):
             self.finish()
             return
         angle = ANGLES[self.step]
-        self.servo_bouger(a=angle, b=angle)   # in loop(): sent without waiting
+        self.move_servo(a=angle, b=angle)   # in loop(): sent without waiting
         self.log(f"servos -> {angle}°")
         self.step += 1
 

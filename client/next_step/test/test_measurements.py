@@ -2,11 +2,12 @@
 
 from dataclasses import replace
 import math
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from next_step.finite_state_machine.fsm import FiniteStateMachine
-from next_step.main import Main
+from next_step.finite_state_machine.states.laser_aiming_left_state import LaserAimingLeftState
+from next_step.finite_state_machine.states.laser_aiming_right_state import LaserAimingRightState
 from next_step.measurements import (
     Measurements, cm_to_m, mm_to_m, m_to_cm,
     degrees_to_radians, radians_to_degrees,
@@ -14,6 +15,15 @@ from next_step.measurements import (
 
 
 class MeasurementsTests(unittest.TestCase):
+    def test_level_reference_with_vertical_sensor_offset(self):
+        for height, offset in ((0.315, 0.101), (0.330, 0.116)):
+            config = Measurements(laser_height_m=height)
+            self.assertAlmostEqual(config.laser_above_lidar_m, offset)
+            for lateral in (-0.2, 0.0, 0.2):
+                angles = config.level_reference_angles(2.27, lateral)
+                self.assertAlmostEqual(angles.yaw_rad, math.atan2(lateral, 2.27))
+                self.assertEqual(angles.pitch_rad, 0.0)
+
     def test_unit_conversions(self):
         self.assertEqual(cm_to_m(227.5), 2.275)
         self.assertEqual(mm_to_m(330), 0.33)
@@ -35,7 +45,7 @@ class MeasurementsTests(unittest.TestCase):
         ground = config.ground_distance_m(forward, lateral)
         self.assertAlmostEqual(ground, 2.034, places=3)
         self.assertAlmostEqual(math.degrees(config.horizontal_angle_rad(forward, lateral)), 5.29, places=2)
-        self.assertAlmostEqual(math.degrees(config.vertical_angle_rad(ground)), -9.22, places=2)
+        self.assertAlmostEqual(math.degrees(config.vertical_angle_rad(ground)), -8.80, places=2)
 
     def test_default_limits_match_documented_geometry(self):
         config = Measurements()
@@ -43,8 +53,8 @@ class MeasurementsTests(unittest.TestCase):
         self.assertAlmostEqual(near, 1.775)
         self.assertAlmostEqual(far, 2.025)
         pitch, yaw = config.laser_angle_limits("left").to_degrees()
-        self.assertAlmostEqual(pitch[0], -10.5064890000)
-        self.assertAlmostEqual(pitch[1], -9.1871816404)
+        self.assertAlmostEqual(pitch[0], -10.0388588165)
+        self.assertAlmostEqual(pitch[1], -8.7762345656)
         self.assertAlmostEqual(yaw[0], -8.0170930737)
         self.assertAlmostEqual(yaw[1], -3.5322945839)
         right_pitch, right_yaw = config.laser_angle_limits("right").to_degrees()
@@ -83,8 +93,40 @@ class MeasurementsTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 config.laser_angles(*args)
 
+    def test_both_states_project_to_the_same_forward_step_from_the_captured_midpoint(self):
+        calibration = SimpleNamespace(leg_position_m=(1.65, 0.01))
+        config = Measurements()
+        for state_type, direction in ((LaserAimingLeftState, -1), (LaserAimingRightState, 1)):
+            state = state_type(SimpleNamespace(measurements=config), calibration)
+            yaw, pitch = state.compute_next_step_angle()
+            ground_range = config.laser_height_m / math.tan(-pitch)
+            self.assertAlmostEqual(ground_range * math.cos(yaw), 1.65 - 0.25)
+            self.assertAlmostEqual(ground_range * math.sin(yaw), direction * 0.125)
+            with patch("builtins.print") as output:
+                state.enter()
+                state.loop()
+                self.assertIn("Step target:", output.call_args.args[0])
+
+    def test_initial_distance_fallback_and_unreachable_step(self):
+        state = LaserAimingLeftState()
+        self.assertEqual(state.hypothensus(0.3, 0.4), 0.5)
+        yaw, pitch = state.compute_next_step_angle(0.5, 0.4)
+        self.assertAlmostEqual(yaw, math.atan2(-0.2, 2.275 - 0.5))
+        self.assertAlmostEqual(pitch, -math.atan2(0.315, math.hypot(1.775, 0.2)))
+        state = LaserAimingLeftState(calibration=SimpleNamespace(leg_position_m=(0.25, 0)))
+        with self.assertRaises(ValueError):
+            state.compute_next_step_angle()
+        with patch("builtins.print") as output:
+            state.enter()
+            self.assertIn("Step target unavailable", output.call_args.args[0])
+
+
+class LaserStateIntegrationTests(unittest.TestCase):
     @patch("builtins.print")
     def test_states_use_same_configuration_and_recalculate_after_replacement(self, _):
+        from next_step.finite_state_machine.fsm import FiniteStateMachine
+        from next_step.main import Main
+
         robot = Main()
         fsm = FiniteStateMachine(robot)
         follow, left, right = (fsm.states[i] for i in (1, 3, 4))

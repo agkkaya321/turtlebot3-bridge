@@ -86,8 +86,8 @@ the captured reference distance, and simulated laser confirmation when enabled.
 | FSM state | Condition for advancing |
 | --- | --- |
 | 5 · Repositioning | Three recent odometry readings below 0.005 m/s and 0.02 rad/s, then a newer image with visible shoulders and hips. Readings are spaced beyond the 0.20 s odometry freshness window. Image time is Mac receipt time. |
-| 6 · Reference capture | Stand upright. All four landmarks must stay within 0.02 normalized units per axis of their initial locations for at least 0.50 s across distinct frames. A LiDAR leg candidate from a scan at most 0.50 s old supplies the reference range. Lost framing, movement or missing odometry restarts positioning. |
-| 7 · Laser zeroing | The state records a single base setpoint (horizontal 0°, vertical 0°). Hardware feedback is unavailable, so the state waits. To test the next state, explicitly construct `Main(..., simulate_laser_zero=True)`. The UI labels this confirmation as simulated. |
+| 6 · Reference capture | Stand upright. All four landmarks must stay within 0.02 normalized units per axis of their initial locations for at least 0.50 s across distinct frames. For live calibration, a scan at most 0.50 s old must show two leg candidates with their midpoint within ±0.5° of straight ahead, including when mechanical homing is disabled. Lost framing, movement or missing odometry restarts positioning. |
+| 7 · Laser zeroing | Reports the level reference derived from the captured LiDAR position. With `level_servo_home=True`, requests the saved ESP home once and checks both reported setpoints and positions. Simulation advances without servo I/O. |
 | 2 · Posture checking | The camera stays active. The calibrated 0–100 score measures the retained vertical shoulder-to-hip span relative to the captured upright span. Unusable or expired observations clear the score. |
 
 Reference segments are horizontal at the measured shoulder and hip midpoints.
@@ -97,6 +97,80 @@ the framed person. Keep the same distance and camera framing during scoring.
 The threshold values are experimental. The reference and score live in memory
 for this run. The UI receives state updates through `/local/calibration` even
 while waiting for the first image.
+
+On each guided run, reference capture calls the same `axis.py` function as
+the standalone LiDAR tool on the current scan. A stable pose and a fresh
+two-leg pair give `robot.calibration_axes.x`, `.y` and `.z`, expressed as
+(LiDAR forward, left, up). The state updates the scene snapshot while waiting
+for centering and retains the accepted snapshot once it leaves capture.
+Re-entering repositioning clears the previous axes and transforms.
+
+`robot.transform` holds the robot pose. The keys `"robot"`, `"camera"` and
+`"user"` in `robot.transforms` expose the scene objects. Each
+in-memory `Transform` has a `Vector3` position (metres) and Euler
+rotation (degrees in [0, 360)). The scene uses the robot ground anchor
+(1, 0, 1) from `OBJECT_POS_ROT.csv`. Scene X points toward the leg midpoint,
+Y points up and Z points to the right of X. A model's local forward is +Z,
+so a robot facing scene +X has a Y rotation of 90 degrees. The robot and
+camera are modelled level, with their forward directions aligned to LiDAR
+forward. The camera is assumed directly above the robot anchor at
+`Measurements.camera_height_m`. The user ground position is measured
+relative to that anchor; facing the robot is an assumed orientation.
+
+The scanner reports forward and left coordinates in metres. The laser and
+LiDAR are assumed to share a horizontal origin on a level robot. The LiDAR
+height defaults to 0.214 m and the emitter height to 0.315 m, giving a vertical
+separation of 0.101 m. Projecting the leg reference to the emitter height gives a yaw of
+`atan2(left, forward)` and a level pitch of 0°. Both horizontal coordinates
+come from the same scan.
+
+For the next step, both aiming states use the same initial forward distance
+to the captured leg midpoint. Without a capture they use the configured
+person distance. Each state subtracts one step length from that initial
+distance and places its target half the total foot spacing to its side.
+Entry uses the lower ends of the configured ranges (0.25 m step and 0.25 m
+total spacing by default). `compute_next_step_angle(step_length_m, foot_spacing_m)`
+returns horizontal and vertical beam angles in radians. Horizontal is positive
+toward the robot's left, vertical is negative toward the floor. The states
+print the angles once on entry without moving the servos.
+
+**Ground-target geometry to verify on the robot (2026-12-09).** With the
+robot level on a flat floor, projecting a shin detected at scan height
+(about 21 cm) onto the floor preserves its horizontal coordinates. For a
+floor target, the vertical leg of the aiming triangle is the full 31.5 cm
+from the emitter to the floor. The roughly 10 cm between the instruments
+is their vertical separation when comparing sensor reference frames.
+
+Two assumptions remain to be checked empirically. First, compare the
+projected midpoint of the shins with the midpoint of the actual foot
+placements; shin inclination or staggered feet can shift that reference.
+Second, measure the emitter's lateral offset from the LiDAR (configured
+as 2 cm to the robot's left). The step-angle calculation currently uses
+a common horizontal origin. On an empty floor, mark both expected targets
+and record the forward and lateral error of each laser spot. This will
+help determine whether to account for the emitter offset when aiming.
+
+Mechanical calibration uses the fixed home previously stored on the ESP.
+On 2026-12-09 the operator reported that the laser and camera share the
+same orientation at the saved home. The ESP display showed A (tilt) at 8°
+and B (pan) at 140°, both at target. For this mounting reference the laser's
+rotation relative to the camera is (0°, 0°, 0°), so its scene rotation at
+home equals the camera's scene rotation for the current calibration.
+The emitter is powered continuously; the software cannot blank the beam.
+The power-on orientation and ESP angles alone do not establish optical level.
+The UI server terminal (normally `./start.sh`) prints the first ESP reading
+for A and B and then changes in target, arrival status or saved home for each
+channel. Servo A controls vertical tilt and servo B controls horizontal pan.
+The printed position is the controller's reported angle. Verify on an empty
+bench that the saved home points straight ahead
+and level before selecting `Main(ui_url=ui_url, level_servo_home=True)`. Both legs
+must be visible and their midpoint must be within half a degree of straight
+ahead (half the servo command resolution). Reposition the robot manually if
+the midpoint is off center. The reported ESP positions describe the controller
+state. Optical alignment depends on the mount. Calibration never saves a new
+home. An ESP error requires restarting the calibration. For geometry and
+posture scoring without servo commands use `simulate_laser_zero=True`.
+`Main(dry_run=True)` also simulates the servo home in this sequence.
 
 ## Simulate forward lean with static landmarks
 

@@ -8,12 +8,9 @@ from ..state import State
 SLIDING_WINDOW_SIZE = 20
 REACTIVITY_CONSTANT = 0.5
 SCAN_MAX_AGE = 0.5  # Seconds.
-DEBUG = True
-DEBUG_INTERVAL = 1.0  # Seconds between log messages.
-
 
 class UserFollowState(State):
-    def __init__(self, robot=None, debug=DEBUG):
+    def __init__(self, robot=None):
         super().__init__("user_follow", robot)
         self.distance_measurements = deque(maxlen=SLIDING_WINDOW_SIZE)
         self.tracker = TargetTracker()
@@ -23,8 +20,9 @@ class UserFollowState(State):
         self.raw_speed = 0.0
         self.speed = 0.0
         self.diagnostics = None
-        self.debug = debug
-        self._last_debug = -float("inf")
+
+    def get_name(self):
+        return "[USER_FOLLOW]"
 
     def _reset(self, keep_tracking=False):
         if not keep_tracking:
@@ -46,7 +44,6 @@ class UserFollowState(State):
 
     def loop(self):
 
-        began = perf_counter()
         scan = self.robot.scan(max_age=SCAN_MAX_AGE)
         self.diagnostics = self.tracker.update(scan, self.robot.t)
 
@@ -62,7 +59,6 @@ class UserFollowState(State):
 
         if self.target is None:
             self._reset(keep_tracking=True)
-            self._debug(began)
             return
 
         self.r = self.manhattan_distance(*self.target)
@@ -80,23 +76,6 @@ class UserFollowState(State):
             self.robot.backward(-self.speed)
         else:
             self.robot.stop()
-        self._debug(began)
-
-    def _debug(self, began):
-        """Log one tracking summary per second; keep details in memory."""
-        self.diagnostics["processing_ms"] = (perf_counter() - began) * 1000
-        if not self.debug or self.robot.t - self._last_debug < DEBUG_INTERVAL:
-            return
-        self._last_debug = self.robot.t
-        mode = " [dry run, no movement]" if self.robot.dry_run else ""
-        if self.target is None:
-            self.robot.log(f"Legs not detected — stopped.{mode}")
-            return
-        if math.isclose(self.speed, 0, abs_tol=1e-9):
-            action = "holding position"
-        else:
-            action = "adjusting: forward" if self.speed > 0 else "adjusting: backward"
-        self.robot.log(f"Legs detected — distance: {math.hypot(*self.target):.2f} m — {action}.{mode}")
 
     def exit(self):
         self._reset()
@@ -123,5 +102,4 @@ class UserFollowState(State):
             return 0.0
 
         r_smooth = self.compute_sliding_window(self.distance_measurements)
-
         return REACTIVITY_CONSTANT * (r_smooth - self.measurements.person_distance_m)

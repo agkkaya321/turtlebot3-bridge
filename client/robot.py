@@ -196,19 +196,19 @@ class BridgeClient:
         """
         return self._checked(Request(self.url + "/servo"), SERVO_TIMEOUT)
 
-    def servo_bouger(self, a=None, b=None, attendre=True):
+    def move_servo(self, a=None, b=None, wait=True):
         """Move servo a and/or b to an integer angle 0..180 (None = unchanged).
 
-        attendre=True waits until both servos have arrived (at most 15 s,
+        wait=True waits until both servos have arrived (at most 15 s,
         BridgeError 504 beyond) and returns the final state.
         """
-        payload = {"attendre": bool(attendre)}
+        payload = {"attendre": bool(wait)}
         for name, value in (("a", a), ("b", b)):
             if value is not None:
                 payload[name] = _angle(value, name)
         if len(payload) == 1:
             raise ValueError("Give at least one angle: a and/or b.")
-        return self._post("/servo", payload, _servo_timeout(attendre))
+        return self._post("/servo", payload, _servo_timeout(wait))
 
     def servo_init(self, attendre=True):
         """Return both servos to the initial position stored on the ESP."""

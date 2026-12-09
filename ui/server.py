@@ -13,6 +13,7 @@ import json
 import mimetypes
 import queue
 import subprocess
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -44,6 +45,30 @@ BRIDGE = urlparse(ARGS.bridge)
 # Connexions gardées ouvertes vers le bridge pour la vidéo : une image ne paie
 # pas l'ouverture d'un nouveau canal dans le tunnel SSH (un aller-retour Wi-Fi).
 CAMERA_POOL = queue.LifoQueue(maxsize=4)
+SERVO_LOG_LOCK = threading.Lock()
+LAST_SERVO_STATUS = {}
+
+
+def log_servo_status(body):
+    """Log controller changes from the UI poll, even if a short move has already ended."""
+    try:
+        state = json.loads(body)
+        if state["connecte"] is not True:
+            return
+        with SERVO_LOG_LOCK:
+            for index, (name, direction) in enumerate((("a", "vertical"), ("b", "horizontal"))):
+                axis = state[name]
+                target, position, arrived = axis["c"], axis["p"], axis["ok"]
+                home = state["init"][index]
+                status = (target, arrived, home)
+                if LAST_SERVO_STATUS.get(name) != status:
+                    motion = "at target" if arrived else "moving"
+                    print(f"ESP servo {name.upper()} ({direction}): {motion}, reported {position:g} deg, "
+                          f"target {target:g} deg, saved home {home:g} deg.", flush=True)
+                    LAST_SERVO_STATUS[name] = status
+    except (KeyError, IndexError, ValueError, TypeError):
+        # Diagnostic output must not prevent the UI from receiving the original response.
+        return
 
 
 def frame_headers(headers):
@@ -105,7 +130,10 @@ class Handler(BaseHTTPRequestHandler):
         timeout = 20 if path.startswith("/servo") else 5
         try:
             with opener.open(request, timeout=timeout) as response:
-                return self.send(response.status, response.read(),
+                body = response.read()
+                if method == "GET" and path == "/servo":
+                    log_servo_status(body)
+                return self.send(response.status, body,
                                  response.headers.get("Content-Type", "application/json"),
                                  frame_headers(response.headers))
         except HTTPError as error:

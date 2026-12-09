@@ -95,14 +95,16 @@ deploy() {
     [ -x "$DIST/$BINARY" ] || die "Binary missing: run ./start.sh build (with internet access) before joining the robot network."
     local newer
     newer=$(find "$ROOT/bridge/src" "$ROOT/bridge/Cargo.toml" -newer "$DIST/$BINARY" -type f 2>/dev/null | head -1)
-    if [ -n "$newer" ] || ! cmp -s "$ROOT/bridge/run.sh" "$DIST/run.sh"; then
+    if [ -n "$newer" ] || ! cmp -s "$ROOT/bridge/run.sh" "$DIST/run.sh" ||
+        ! cmp -s "$ROOT/bridge/opencr-port.sh" "$DIST/opencr-port.sh"; then
         warn "Sources changed since the last build: run ./start.sh build (with internet access) to include them."
     fi
     local local_sum remote_sum
     local_sum=$(shasum -a 256 "$DIST/$BINARY" | awk '{print $1}')
     remote_sum=$(ssh_robot "sha256sum ~/bridge/$BINARY 2>/dev/null | cut -d' ' -f1" || true)
-    if [ "$local_sum" = "$remote_sum" ] && ssh_robot "cmp -s ~/bridge/run.sh /dev/stdin" < "$DIST/run.sh"; then
-        ok "Robot bridge is up to date (${local_sum:0:12})"
+    if [ "$local_sum" = "$remote_sum" ] && ssh_robot "cmp -s ~/bridge/run.sh /dev/stdin" < "$DIST/run.sh" &&
+        { [ ! -f "$DIST/opencr-port.sh" ] || ssh_robot "cmp -s ~/bridge/opencr-port.sh /dev/stdin" < "$DIST/opencr-port.sh"; }; then
+        ok "Installed bridge matches the local build (${local_sum:0:12})"
         return
     fi
     if [ -z "$remote_sum" ]; then

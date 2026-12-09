@@ -79,7 +79,7 @@
       <p class="note" id="calInstruction" role="status"></p>
       <table aria-label="Mesures de calibration"><tbody>
         <tr><td>Distance de référence · LiDAR</td><td id="calDistance">—</td></tr>
-        <tr><td>Consigne laser · X / Y</td><td id="calLaser">—</td></tr>
+        <tr><td>Référence laser · azimut / inclinaison</td><td id="calLaser">—</td></tr>
         <tr><td>Score de posture</td><td id="calScore">—</td></tr>
       </tbody></table>
       <p class="note" id="calLegend" hidden>Pointillés blancs : épaules et hanches de référence.</p>
@@ -788,7 +788,10 @@ const calibrationInstructions = {
   new_frame: "Arrêt confirmé. En attente d’une nouvelle image.",
   stand_upright: "Tenez-vous droit et gardez la pose pour enregistrer la référence.",
   lidar: "Gardez la pose. En attente d’une distance LiDAR exploitable.",
-  laser_feedback: "Position non confirmée. Le pilote du laser est indisponible.",
+  laser_feedback: "En attente du retour des servos à leur position initiale.",
+  laser_home_setup: "Vérifiez que la position initiale est horizontale et orientée vers l’avant du robot.",
+  laser_center: "Placez le robot face au milieu des deux jambes et gardez les deux jambes visibles.",
+  laser_error: "Vérifiez la connexion des servos et relancez la calibration.",
   tracking: "Suivi par rapport à votre posture de référence.",
 };
 
@@ -803,8 +806,10 @@ async function pollCalibration() {
     if (calibration) {
       $("#calInstruction").textContent = calibration.camera_error || calibrationInstructions[calibration.waiting];
       $("#calDistance").textContent = calibration.distance_m == null ? "Indisponible" : calibration.distance_m.toFixed(2) + " m";
-      $("#calLaser").textContent = calibration.laser_target == null ? "—"
-        : calibration.simulated_zero ? "0° / 0° · zéro simulé" : "0° / 0° · non confirmée";
+      const angles = calibration.laser_target;
+      const status = calibration.simulated_zero ? "simulé" : calibration.servo_home_reached ? "servos en position" : "en attente";
+      $("#calLaser").textContent = angles == null ? "—"
+        : `${angles[0].toFixed(1)}° / ${angles[1].toFixed(1)}° · ${status}`;
       $("#calScore").textContent = calibration.score == null ? "—" : calibration.score + " / 100";
       $("#calLegend").hidden = !calibration.reference;
     }

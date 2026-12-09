@@ -26,6 +26,11 @@ def mm_to_m(value):
     return _finite(value) / 1000.0
 
 
+def hypothensus(a: float, b: float) -> float:
+    """Return the hypotenuse of a right triangle from its two legs."""
+    return math.hypot(_finite(a), _finite(b))
+
+
 def m_to_cm(value):
     return _finite(value) * 100.0
 
@@ -74,15 +79,19 @@ class Measurements:
 
     robot_height_m: float = 0.214
     robot_with_stage_height_m: float = 0.33
-    laser_height_m: float = 0.33
+    laser_height_m: float = 0.315
     person_height_m: float = 1.80
     person_distance_m: float = 2.275
     foot_spacing_m: tuple[float, float] = (0.25, 0.50)
     step_length_m: tuple[float, float] = (0.25, 0.50)
+    lidar_height_m: float = 0.214
+    camera_height_m: float = 0.33
+    laser_left_of_lidar_m: float = 0.020
 
     def __post_init__(self):
+        object.__setattr__(self, "laser_left_of_lidar_m", _finite(self.laser_left_of_lidar_m))
         for name in ("robot_height_m", "robot_with_stage_height_m", "laser_height_m",
-                     "person_height_m", "person_distance_m"):
+                     "person_height_m", "person_distance_m", "lidar_height_m", "camera_height_m"):
             value = _finite(getattr(self, name))
             if value <= 0:
                 raise ValueError(f"{name} must be strictly positive.")
@@ -95,12 +104,15 @@ class Measurements:
         if self.step_length_m[1] >= self.person_distance_m:
             raise ValueError("Maximum step length must be less than the person-to-robot distance.")
 
-    def longitudinal_distance_m(self, step_length_m: float) -> float:
+    def longitudinal_distance_m(self, step_length_m: float, person_distance_m=None) -> float:
         """Subtract the step toward the robot from the initial person distance."""
         step = _finite(step_length_m)
         if not self.step_length_m[0] <= step <= self.step_length_m[1]:
             raise ValueError("Step length is outside the configured range.")
-        return self.person_distance_m - step
+        distance = self.person_distance_m if person_distance_m is None else _finite(person_distance_m)
+        if distance <= step:
+            raise ValueError("The step target must be in front of the laser.")
+        return distance - step
 
     def lateral_offset_m(self, foot: str, foot_spacing_m: float) -> float:
         """Return half the total foot spacing, positive for the person's right foot."""
@@ -114,38 +126,49 @@ class Measurements:
     @staticmethod
     def ground_distance_m(longitudinal_m: float, lateral_m: float) -> float:
         """Return the ground distance sqrt(longitudinal² + lateral²)."""
-        return math.hypot(_finite(longitudinal_m), _finite(lateral_m))
+        return hypothensus(longitudinal_m, lateral_m)
 
     @staticmethod
     def horizontal_angle_rad(longitudinal_m: float, lateral_m: float) -> float:
         """Return the yaw from straight ahead, positive toward the robot's left."""
         return math.atan2(_finite(lateral_m), _finite(longitudinal_m))
 
+    def level_reference_angles(self, forward_m: float, left_m: float) -> LaserAngles:
+        """Project a scan point to the emitter's height, on a level robot."""
+        if _finite(forward_m) <= 0:
+            raise ValueError("The reference must be in front of the LiDAR.")
+        return LaserAngles(pitch_rad=0.0, yaw_rad=self.horizontal_angle_rad(forward_m, left_m))
+
+    @property
+    def laser_above_lidar_m(self):
+        return self.laser_height_m - self.lidar_height_m
+
     def vertical_angle_rad(self, ground_distance_m: float) -> float:
         """Return the downward pitch from horizontal using the laser mounting height."""
         distance = _finite(ground_distance_m)
         if distance < 0:
             raise ValueError("Ground distance must be nonnegative.")
-        return -math.atan2(self.laser_height_m, distance)
+        beam_length = hypothensus(distance, self.laser_height_m)
+        return -math.asin(self.laser_height_m / beam_length)
 
     def target_distance_bounds_m(self):
         """Return longitudinal distances to future foot placements (near, far)."""
         shortest_step, longest_step = self.step_length_m
         return self.longitudinal_distance_m(longest_step), self.longitudinal_distance_m(shortest_step)
 
-    def laser_angles(self, foot, step_length_m, foot_spacing_m):
+    def laser_angles(self, foot, step_length_m, foot_spacing_m, *, person_distance_m=None):
         """Return beam pitch and yaw for the next placement of the anatomical foot."""
-        longitudinal = self.longitudinal_distance_m(step_length_m)
+        longitudinal = self.longitudinal_distance_m(step_length_m, person_distance_m)
         lateral = self.lateral_offset_m(foot, foot_spacing_m)
         ground = self.ground_distance_m(longitudinal, lateral)
         return LaserAngles(
             pitch_rad=self.vertical_angle_rad(ground),
-            yaw_rad=self.horizontal_angle_rad(longitudinal, lateral),
+            yaw_rad=math.asin(lateral / ground),
         )
 
-    def laser_angle_limits(self, foot):
+    def laser_angle_limits(self, foot, *, person_distance_m=None):
         """Recalculate exact bounds from the dimensions, without rounding."""
-        corners = [self.laser_angles(foot, step, spacing)
+        corners = [self.laser_angles(foot, step, spacing, person_distance_m=person_distance_m)
                    for step in self.step_length_m for spacing in self.foot_spacing_m]
         return LaserAngleLimits(
             pitch_rad=(min(a.pitch_rad for a in corners), max(a.pitch_rad for a in corners)),

@@ -1,4 +1,5 @@
 """Vérifie l'isolation du mode aperçu et la distribution des ressources locales."""
+import json
 import sys
 import unittest
 from unittest.mock import Mock, patch
@@ -8,6 +9,25 @@ with patch.object(sys, 'argv', ['server.py']):
 
 
 class PreviewTests(unittest.TestCase):
+    def test_servo_poll_logs_only_channels_with_changed_status(self):
+        state = {"connecte": True, "init": [85, 103],
+                 "a": {"p": 85, "c": 85, "ok": True}, "b": {"p": 103, "c": 103, "ok": True}}
+        with patch.dict(server.LAST_SERVO_STATUS, clear=True), patch("builtins.print") as output:
+            server.log_servo_status(json.dumps(state))
+            self.assertEqual(output.call_count, 2)
+            output.reset_mock()
+            state["a"].update(c=86, ok=False)
+            server.log_servo_status(json.dumps(state))
+            state["a"]["p"] = 85.5
+            server.log_servo_status(json.dumps(state))
+            state["a"].update(p=86, ok=True)
+            server.log_servo_status(json.dumps(state))
+            server.log_servo_status(json.dumps(state))
+            self.assertEqual([call.args[0] for call in output.call_args_list], [
+                "ESP servo A (vertical): moving, reported 85 deg, target 86 deg, saved home 85 deg.",
+                "ESP servo A (vertical): at target, reported 86 deg, target 86 deg, saved home 85 deg.",
+            ])
+
     def request(self, method, path):
         handler = object.__new__(server.Handler)
         handler.path = path

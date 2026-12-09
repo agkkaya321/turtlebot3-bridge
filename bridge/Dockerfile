@@ -35,7 +35,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
       ldd /out/target/release/turtlebot-speed-bridge; \
     } > /out/build-info.txt && \
     cd /out && sha256sum target/release/turtlebot-speed-bridge > SHA256SUMS
-COPY run.sh robot.env.example /out/
+COPY run.sh robot.env.example opencr-port.sh /out/
 
 FROM scratch AS artifact
 COPY --from=build /out/ /

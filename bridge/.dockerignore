@@ -7,4 +7,5 @@
 !tools/
 !tools/smoke_test.py
 !run.sh
+!opencr-port.sh
 !robot.env.example

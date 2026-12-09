@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 
+from next_step.transform import Transform, Vector3
 from robot import SOUNDS, BridgeClient, BridgeError, _number
 
 WHEEL_SEPARATION = 0.160
@@ -46,6 +47,7 @@ class Robot(abc.ABC):
         if not 1 <= hz <= 50:
             raise ValueError("hz must be between 1 and 50.")
         self.bridge = BridgeClient(url)
+        self.transform: Transform | None = None
         self.hz = hz
         self.dry_run = bool(dry_run)
         self.t = 0.0          # Seconds since the first cycle.
@@ -67,6 +69,11 @@ class Robot(abc.ABC):
         self._servo_sent = {"a": None, "b": None}   # Last angles accepted by the bridge.
 
     # --- Override in subclasses ------------------------------------
+
+    def record_calibrated_transform(self, position: Vector3, rotation: Vector3) -> Transform:
+        """Store the robot's pose in the calibration scene for this run."""
+        self.transform = Transform(position, rotation)
+        return self.transform
 
     def setup(self):
         """Called once before the first cycle. Optional."""
@@ -373,23 +380,24 @@ class Robot(abc.ABC):
         """ESP state: a/b {'c': requested, 'p': current, 'ok': arrived}, init, connecte, port."""
         return self.bridge.servo()
 
-    def servo_bouger(self, a=None, b=None, attendre=None):
+    def move_servo(self, a=None, b=None, wait=None):
         """Move servo a and/or b (integer 0..180, None = unchanged).
 
-        attendre=None waits for arrival in setup() but not in loop(), which must
-        not block. Without waiting, only angles that changed since the last
+        wait=None waits for arrival in setup() but not in loop(), which must
+        not block. Without waiting, only angles that'd changed since the last
         accepted order are sent, so calling it every cycle does not flood the ESP.
         Returns the bridge reply, or None if nothing had to be sent.
         """
-        if attendre is None:
-            attendre = not self._in_loop
+        if wait is None:
+            wait = not self._in_loop
         wanted = {"a": a, "b": b}
-        if not attendre:
+        print(f"a = {wanted["a"]} and b = {wanted["b"]}")
+        if not wait:
             wanted = {name: angle for name, angle in wanted.items()
                       if angle is not None and angle != self._servo_sent[name]}
             if not wanted:
                 return None
-        reply = self.bridge.servo_bouger(wanted.get("a"), wanted.get("b"), attendre=attendre)
+        reply = self.bridge.move_servo(wanted.get("a"), wanted.get("b"), wait=wait)
         for name, angle in wanted.items():
             if angle is not None:
                 self._servo_sent[name] = angle

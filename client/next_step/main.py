@@ -1,4 +1,5 @@
 import os
+import math
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -6,8 +7,10 @@ import webbrowser
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from next_step.finite_state_machine.fsm import FiniteStateMachine
-from next_step.finite_state_machine.states.calibration_state import POSTURE_CHECKING, REPOSITIONING
+from next_step.finite_state_machine.states.calibration_state import POSTURE_CHECKING, REPOSITIONING, LaserZeroingState
 from next_step.measurements import Measurements
+from next_step.transform import Transform, Vector3
+from next_step.axis import AxisFrame
 from tb3 import Robot
 
 
@@ -15,7 +18,7 @@ class Main(Robot):
     verbose = False  # Show the tracking summary without technical diagnostics.
 
     def __init__(self, *args, initial_state=POSTURE_CHECKING, ui_url="http://127.0.0.1:8080", pose_model=None,
-                 measurements=None, simulate_laser_zero=False, **kwargs):
+                 measurements=None, simulate_laser_zero=False, level_servo_home=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.measurements = Measurements() if measurements is None else measurements
         if not isinstance(self.measurements, Measurements):
@@ -23,9 +26,46 @@ class Main(Robot):
         self.initial_state = initial_state
         self.ui_url = ui_url
         self.pose_model = pose_model
-        self.simulate_laser_zero = simulate_laser_zero
+        self.simulate_laser_zero = simulate_laser_zero or self.dry_run
+        self.level_servo_home = level_servo_home
         self.fsm = None
         self._camera_only = False
+        self.calibration_axes: AxisFrame | None = None
+        self.transforms: dict[str, Transform] = {}
+
+    def clear_calibration_transforms(self):
+        self.transform = None
+        self.calibration_axes = None
+        self.transforms.clear()
+
+    def record_calibration_scene(self, axes: AxisFrame, midpoint, leg_centers):
+        """Record a scene snapshot for a person facing the robot on level ground."""
+        origin = Vector3(1.0, 0.0, 1.0)  # Robot ground position in the scene.
+        heading = axes.project(Vector3(1.0, 0.0, 0.0))
+        yaw = math.degrees(math.atan2(heading.x, heading.z))  # Unity local forward is +Z.
+        robot = self.record_calibrated_transform(origin, Vector3(0.0, yaw, 0.0))
+        camera_position = Vector3(origin.x, self.measurements.camera_height_m, origin.z)
+        offset = axes.project(Vector3(*midpoint, 0.0))
+        user_position = Vector3(origin.x + offset.x, origin.y, origin.z + offset.z)
+        facing_robot = Vector3(0.0, 270.0, 0.0)
+        # The anatomical left leg is on the scene's +Z side when facing -X.
+        feet = [axes.project(Vector3(*center, 0.0)) for center in leg_centers]
+        left = max(feet, key=lambda foot: foot.z)
+        left_foot = Vector3(origin.x + left.x, origin.y, origin.z + left.z)
+        step_target = Vector3(left_foot.x - 0.25, left_foot.y, left_foot.z)
+        mount = axes.project(Vector3(0.0, self.measurements.laser_left_of_lidar_m,
+                                     self.measurements.laser_above_lidar_m))
+        laser_position = Vector3(origin.x + mount.x, self.measurements.lidar_height_m + mount.y,
+                                 origin.z + mount.z)
+        self.calibration_axes = axes
+        self.transforms = {
+            "robot": robot,
+            "camera": Transform(camera_position, robot.rotation),
+            "laser_home": Transform(laser_position, robot.rotation),
+            "user": Transform(user_position, facing_robot),
+            "left_foot": Transform(left_foot, facing_robot),
+            "left_step_target": Transform(step_target, facing_robot),
+        }
 
     def setup(self):
         self.fsm = FiniteStateMachine(self)
@@ -65,6 +105,8 @@ class Main(Robot):
 
 
 if __name__ == "__main__":
+    """
+    """
     if getattr(sys, "frozen", False):
         project_root = Path(sys.executable).resolve().parents[2]  # build/nextstep/nextstep
     else:
@@ -75,8 +117,13 @@ if __name__ == "__main__":
     if parsed_ui.hostname in ("127.0.0.1", "localhost"):
         webbrowser.open(f"{ui_url}/#pilotage", new=0)
 
+
     robot = Main(ui_url=ui_url)
+    fsm = FiniteStateMachine(robot)
+    robot.fsm = fsm
+    robot.fsm.transition(1)
 
     # Choose one test: comment out the other call.
     robot.camera_test(calibration=True)  # Use calibration=True for the guided calibration sequence.
     # robot.user_follow_test()  # Motors are enabled; use Main(dry_run=True) to disable them.
+    # FSM : USER_FOLLOW -> CALIBRATION

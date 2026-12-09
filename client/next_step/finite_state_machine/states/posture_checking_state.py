@@ -21,7 +21,7 @@ class PostureCheckingState(State):
         self._last_message = None
         self._candidate_message = None
 
-        if self.calibration is not None and self.calibration.simulated_zero:
+        if self.calibration is not None and self.calibration.zero_confirmed:
             self.detector = self.calibration.detector
             self.calibration.report(self.name, "tracking")
             return
@@ -37,7 +37,7 @@ class PostureCheckingState(State):
         self.detector.start()
 
     def loop(self):
-        if self.calibration is not None and self.calibration.simulated_zero:
+        if self.calibration is not None and self.calibration.zero_confirmed:
             observation = self.calibration.detect_user_on_camera()
             if observation is None:
                 self.calibration.report(self.name, "framing")
@@ -52,14 +52,14 @@ class PostureCheckingState(State):
         if message is None and not status["present"]:
             if status["fresh"]:
                 message = (
-                    "No pose detected. Check framing, lighting and camera orientation. "
-                    "Keep the shoulders and hips in view; include the feet for step analysis."
+                    "[POSTURE_CHECK] No pose detected -> Keep the shoulders and hips in view "
+
                 )
             else:
-                message = "Waiting for an image."
+                message = "[POSTURE_CHECK] Waiting for an image"
 
         if message is None:
-            message = "Pose detected."
+            message = "[POSTURE_CHECK] Pose detected"
 
         # Brief detection misses must not flood the console with absence messages.
         # Only the log is debounced: frames, points and stale-result expiry are unchanged.
@@ -84,3 +84,6 @@ class PostureCheckingState(State):
             if self.calibration is None or self.detector is not self.calibration.detector:
                 self.detector.close()
             self.detector = None
+
+    def get_name(self):
+        return "[POSTURE_CHECK]"

@@ -79,8 +79,8 @@ class ServoClientTests(unittest.TestCase):
         self.assertEqual(state["a"]["c"], 90)
 
     def test_move_sends_only_given_angles(self):
-        self.client.servo_bouger(a=120, attendre=False)
-        final = self.client.servo_bouger(a=10, b=45)
+        self.client.move_servo(a=120, wait=False)
+        final = self.client.move_servo(a=10, b=45)
         self.assertEqual(self.server.requests, [
             ("/servo", {"attendre": False, "a": 120}),
             ("/servo", {"attendre": True, "a": 10, "b": 45}),
@@ -90,26 +90,26 @@ class ServoClientTests(unittest.TestCase):
 
     def test_invalid_angles(self):
         with self.assertRaises(ValueError):
-            self.client.servo_bouger()
+            self.client.move_servo()
         for bad in (12.5, "90", True):
             with self.assertRaises(ValueError):
-                self.client.servo_bouger(a=bad)
+                self.client.move_servo(a=bad)
         with self.assertRaises(BridgeError) as caught:
-            self.client.servo_bouger(a=181)
+            self.client.move_servo(a=181)
         self.assertEqual(caught.exception.code, 400)
-        self.assertEqual(self.client.servo_bouger(b=30.0, attendre=False)["ok"], True)
+        self.assertEqual(self.client.move_servo(b=30.0, wait=False)["ok"], True)
 
     def test_init_and_save(self):
-        self.client.servo_bouger(a=10, b=20)
+        self.client.move_servo(a=10, b=20)
         self.client.servo_init_save()
         self.assertEqual(self.server.init, [10, 20])
-        self.client.servo_bouger(a=100, b=100)
+        self.client.move_servo(a=100, b=100)
         state = self.client.servo_init()
         self.assertEqual((state["a"]["c"], state["b"]["c"]), (10, 20))
 
     def test_missing_esp_raises_503(self):
         self.server.connected = False
-        for call in (self.client.servo, lambda: self.client.servo_bouger(a=1),
+        for call in (self.client.servo, lambda: self.client.move_servo(a=1),
                      self.client.servo_init, self.client.servo_init_save):
             with self.assertRaises(BridgeError) as caught:
                 call()
@@ -140,34 +140,34 @@ class RobotServoTests(unittest.TestCase):
         self.robot.bridge = FakeBridge()
 
     def test_setup_waits_and_loop_does_not(self):
-        self.robot.servo_bouger(a=10)
+        self.robot.move_servo(a=10)
         self.robot._in_loop = True
-        self.robot.servo_bouger(a=20)
+        self.robot.move_servo(a=20)
         self.assertEqual(self.robot.bridge.calls,
                          [("bouger", 10, None, True), ("bouger", 20, None, False)])
 
     def test_loop_sends_only_changed_angles(self):
         self.robot._in_loop = True
         for a, b in [(30, 60), (30, 60), (30, 90), (30, 90), (None, 90)]:
-            self.robot.servo_bouger(a=a, b=b)
+            self.robot.move_servo(a=a, b=b)
         self.assertEqual(self.robot.bridge.calls,
                          [("bouger", 30, 60, False), ("bouger", None, 90, False)])
 
     def test_failed_order_is_retried(self):
         self.robot._in_loop = True
-        self.robot.bridge.servo_bouger = lambda *args, **kwargs: (_ for _ in ()).throw(
+        self.robot.bridge.move_servo = lambda *args, **kwargs: (_ for _ in ()).throw(
             BridgeError(503, "ESP servo not connected"))
         with self.assertRaises(BridgeError):
-            self.robot.servo_bouger(a=45)
+            self.robot.move_servo(a=45)
         self.robot.bridge = FakeBridge()
-        self.robot.servo_bouger(a=45)
+        self.robot.move_servo(a=45)
         self.assertEqual(self.robot.bridge.calls, [("bouger", 45, None, False)])
 
     def test_init_forgets_sent_angles(self):
         self.robot._in_loop = True
-        self.robot.servo_bouger(a=45, b=45)
+        self.robot.move_servo(a=45, b=45)
         self.robot.servo_init()
-        self.robot.servo_bouger(a=45, b=45)
+        self.robot.move_servo(a=45, b=45)
         self.assertEqual(self.robot.bridge.calls, [
             ("bouger", 45, 45, False), ("init", False), ("bouger", 45, 45, False)])
 

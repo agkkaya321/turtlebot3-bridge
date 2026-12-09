@@ -1,0 +1,4 @@
+Object,Position,Rotation
+Robot,"(1,0,1)",Towards User
+Camera,"(1,.33,1)","Towards User, parallel to ground"
+User,"(3,0,1)",Towards Camera

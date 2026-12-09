@@ -43,13 +43,20 @@
   de construction. Placer les nouveaux comportements du projet ici.
 - **`client/next_step/measurements.py`** : configuration `Measurements` partagée
   via `Main(measurements=...)`, longueurs en mètres et angles en radians.
-  Conversions cm/mm → m et degrés ↔ radians ; calcul des angles et enveloppes
-  laser depuis la hauteur 0,33 m, la distance 2,275 m, les pas 0,25–0,50 m et
-  l'écartement total 0,25–0,50 m. Hypothèses : personne centrée face au robot
-  immobile, sol plat, pas vers le robot et origines de distance assimilées.
-  Les états laser exposent ces calculs sans commande matérielle. La configuration
-  peut être remplacée avec `dataclasses.replace`. Le CSV
-  `docs/MESURES_STATIQUES.csv` reste documentaire, non chargé par le programme.
+  Both laser aiming states use two right triangles for a centered person on
+  level ground facing a stationary robot. They use the captured LiDAR forward
+  distance (configured fallback 2.275 m) for both feet. Entry uses a 0.25 m
+  step, 0.25 m total foot spacing and 0.315 m emitter height by default.
+  The states report beam angles in degrees and expose them in radians.
+  These calculations assume a common horizontal origin. Use
+  `dataclasses.replace` to change the configuration. The CSV
+  `docs/MESURES_STATIQUES.csv` is a reference for the dimensions.
+- `python3 client/next_step/laser_aiming_test.py` runs one standalone servo
+  test on an empty floor. From ESP home (A=8, B=140) it holds the anatomical
+  left target, home and right target for five seconds each after arrival,
+  then returns home. No camera, LiDAR or wheel commands. Use `--dry-run` for
+  an offline preview. A increasing downward and B increasing toward the
+  person's left are mounting assumptions in the script.
 - **`build-client.sh`** bundles the macOS client with PyInstaller into
   `build/nextstep/` (Python, OpenCV, MediaPipe and the model included). Keep
   the entire directory to run it; `build/` is ignored by Git. The bridge and
@@ -151,6 +158,10 @@
   via `Main(ui_url=...)`. OpenCV/MediaPipe et le modèle `.task` sont requis uniquement
   pour l'analyse de posture ; voir `docs/POSTURE.md`. Pas de validation matérielle
   de cette analyse ni de score clinique implémenté.
+- The USB servo controller and OpenCR share the ttyACM numbering. On 2026-12-09
+  the ESP was ttyACM0 and the OpenCR was ttyACM1. The launcher selects the
+  stable OpenCR by-id link unless OPENCR_PORT is configured. It passes the
+  same port to the ROS bringup and the ESP exclusion list.
 - Servos: two servos on an ESP32-S3 running `main_pi.py`, plugged into the
   Raspberry Pi over USB (serial protocol `ping`/`a`/`b`/`ab`/`etat`/`init`/
   `init save`, 115200 baud, never DTR/RTS). `bridge/src/servo/` exposes
@@ -164,18 +175,33 @@
   found the CAM board (CH343 `1a86:55d3`, USB-UART port) on `/dev/esp32` via
   the udev rule of `docs/DEPLOIEMENT.md` and moved both servos from the UI
   panel (Pilotage view). A faulty cable caused USB `error -71` before.
+  The emitter stays powered while the robot is on and has no software-controlled
+  cutoff. The operator identified A as vertical tilt and B as horizontal pan.
+  On 2026-12-09 the operator reported camera alignment at the saved ESP
+  home (A = 8°, B = 140°). Rotation signs away from home and absolute
+  optical level remain unverified. The UI
+  server logs per-channel ESP status changes.
 - Capteurs portés, commande du laser, algorithmes de posture et de choix du pas,
   ainsi que leurs interfaces restent à préciser.
 - Ne pas présenter un score clinique ou une recommandation de pas comme validés.
 - Guided calibration uses `robot.camera_test(calibration=True)` with manual
   positioning and wheel commands disabled. States 5, 6 and 7 handle standstill
   and framing, stable reference capture with fresh LiDAR, and laser zeroing.
-  Hardware zero remains unconfirmed. `Main(simulate_laser_zero=True)` allows
+  State 6 requires a centered pair for every non-simulated capture, including
+  when mechanical homing is disabled. State 7 reports the level bearing from
+  the captured LiDAR coordinates.
+  With a verified forward and level ESP preset, `Main(level_servo_home=True)`
+  recalls that fixed home once after two legs are centered. It advances when
+  the ESP reports both axes at home. The ESP confirms controller position.
+  `Main(simulate_laser_zero=True)` allows
   the simulation to reach state 2 for a personalized 0–100 score. One detector
   spans the sequence. The UI camera panel reads `/local/calibration` and draws
   the reference segments. See `docs/POSTURE.md` for thresholds and assumptions.
 - Manual user height comes from `Measurements.person_height_m` (default 1.80 m)
-  in calibration state 5. Run `python3 simulation/forward_lean.py` for the
+  in calibration state 5. Each guided run derives the three scene axes from a
+  fresh pair via `axis.py`. Robot, camera and user transforms are held in
+  memory; see `docs/POSTURE.md` for scene coordinates and assumed rotations.
+  Run `python3 simulation/forward_lean.py` for the
   offline frontal-view examples. The simulation uses normalized shoulders and
   hips and its own experimental 0–100 score, described in `docs/POSTURE.md`.
 - The experimental `posture_score` in detector status is the absolute deviation

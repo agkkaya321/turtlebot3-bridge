@@ -12,12 +12,13 @@ class ZoneObservation(NamedTuple):
 
 
 class TargetZoneDetector:
-    def __init__(self, radius_m=0.08, hold_s=0.30, max_gap_s=0.25):
+    def __init__(self, radius_m=0.08, hold_s=0.30, max_gap_s=0.25, *, require_pair_for_clear=True):
         if not all(math.isfinite(v) and v > 0 for v in (radius_m, hold_s, max_gap_s)):
             raise ValueError("Radius, hold time and maximum scan gap must be finite and positive.")
         self.radius_m = radius_m
         self.hold_ns = round(hold_s * 1e9)
         self.max_gap_ns = round(max_gap_s * 1e9)
+        self.require_pair_for_clear = require_pair_for_clear
         self.last_stamp = None
         self.target_xy = None
 
@@ -46,14 +47,17 @@ class TargetZoneDetector:
         self.last_stamp = scan_timestamp
         if not leg_centers:
             self.entered_at = None
+            if not self.require_pair_for_clear:
+                self.seen_free = True
+                return ZoneObservation("outside", None)
             return ZoneObservation("unknown", None)
         distance = min(math.dist(self.target_xy, center) for center in leg_centers)
         if self.confirmed:
             return ZoneObservation("confirmed", distance)
         if distance > self.radius_m:
             self.entered_at = None
-            # A single visible leg outside the zone cannot establish initial clearance.
-            if len(leg_centers) == 2:
+            # A single visible leg outside the zone cannot establish initial clearance in pair mode.
+            if not self.require_pair_for_clear or len(leg_centers) == 2:
                 self.seen_free = True
             return ZoneObservation("outside" if self.seen_free else "waiting_for_clear", distance)
         if not self.seen_free:

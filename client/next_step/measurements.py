@@ -77,14 +77,14 @@ class Measurements:
     Person height is entered manually in meters.
     """
 
-    robot_height_m: float = 0.214
-    robot_with_stage_height_m: float = 0.33
-    laser_height_m: float = 0.315
+    robot_height_m: float = 0.14
+    robot_with_stage_height_m: float = 0.315
+    laser_height_m: float = 0.297
     person_height_m: float = 1.80
     person_distance_m: float = 2.275
     foot_spacing_m: tuple[float, float] = (0.25, 0.50)
     step_length_m: tuple[float, float] = (0.25, 0.50)
-    lidar_height_m: float = 0.214
+    lidar_height_m: float = 0.1875
     camera_height_m: float = 0.33
     laser_left_of_lidar_m: float = 0.020
     shin_to_foot_m: float = -0.1  # Estimated forward offset toward the robot.

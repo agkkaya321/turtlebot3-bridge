@@ -37,6 +37,7 @@ class Calibration:
         self.leg_centers = None
         self.leg_position_m = None
         self.step_index = 1
+        self.next_laser_state = None
         self.last_waiting = None
         self.simulated_zero = None
         self.laser_target = None
@@ -54,6 +55,7 @@ class Calibration:
         self.leg_centers = None
         self.leg_position_m = None
         self.step_index = 1
+        self.next_laser_state = None
         self.laser_target = None
         self.simulated_zero = False
         self.servo_home_reached = False

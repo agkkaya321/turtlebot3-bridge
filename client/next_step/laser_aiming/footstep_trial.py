@@ -17,8 +17,8 @@ from next_step.transform import Vector3
 from robot import BridgeClient
 
 
-def plan_steps(scan_result, sequence, measurements=DEFAULT_MEASUREMENTS):
-    """Use the original midpoint and measured spacing for every target in the plan."""
+def plan_steps(scan_result, sequence, measurements=DEFAULT_MEASUREMENTS, *, use_front_foot=False):
+    """Use the original midpoint (or front foot) and measured spacing for every target in the plan."""
     axes = axes_for_pair(scan_result)
 
     if axes is None:
@@ -34,7 +34,11 @@ def plan_steps(scan_result, sequence, measurements=DEFAULT_MEASUREMENTS):
     if spacing < PAIR_MIN_LATERAL_SEPARATION:
         raise ValueError("The leg centers are too closely aligned along the walking direction.")
 
-    foot_depth = math.hypot(mid_x, mid_y) - measurements.shin_to_foot_m
+    if use_front_foot:
+        reference_depth = min(axes.x.dot(Vector3(*foot, 0)) for foot in feet)
+    else:
+        reference_depth = math.hypot(mid_x, mid_y)
+    foot_depth = reference_depth - measurements.shin_to_foot_m
     targets = []
 
     for foot, line in sequence:

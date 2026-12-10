@@ -421,13 +421,13 @@ $("#clearPath").onclick = () => { path.length = 0; drawOdom(sensor("odom")); };
 
 /* ---------- LiDAR ---------- */
 const LASER_GEOMETRY = {
-  heightM: 0.315,        // Measurements.laser_height_m
+  heightM: 0.297,        // Measurements.laser_height_m
   leftOfLidarM: 0.020,   // Measurements.laser_left_of_lidar_m
   homeA: 8,              // Fallback if ESP init is unavailable
   homeB: 140,
   aDown: 1,              // A increases downward
   bFootLeft: -1,         // B decreases toward person's left (robot's right)
-  zoneRadiusM: 0.08,     // Default target zone radius for visual reference
+  zoneRadiusM: 0.10,     // Default target zone radius for visual reference
 };
 
 function computeLaserRaycast(state) {

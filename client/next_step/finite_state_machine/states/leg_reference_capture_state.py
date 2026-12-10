@@ -74,7 +74,7 @@ class LegReferenceCaptureState(State):
             return
 
         try:
-            feet, _ = plan_steps(result, (("left", 1),), self.measurements)
+            feet, _ = plan_steps(result, (("left", 1),), self.measurements, use_front_foot=True)
         except ValueError as error:
             self._report_waiting(str(error), f"Waiting for a valid leg pair: {error}")
             return
@@ -105,7 +105,9 @@ class LegReferenceCaptureState(State):
         super().exit()
         if self._completed:
             self._completed = False
-            if (self.next_state is not None
+            preferred = getattr(self.calibration, "next_laser_state", None) if self.calibration is not None else None
+            target_state = preferred if preferred is not None else self.next_state
+            if (target_state is not None
                     and self.robot is not None
                     and getattr(self.robot, "fsm", None) is not None):
-                self.robot.fsm.transition(self.next_state, call_exit=False)
+                self.robot.fsm.transition(target_state, call_exit=False)

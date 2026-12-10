@@ -9,8 +9,8 @@ from ...leg_detection.target_zone import TargetZoneDetector
 from ...measurements import LaserAngles, ground_impact, hypothensus
 
 SCAN_MAX_AGE = 0.5  # Seconds.
-STEP_RADIUS_M = 0.08  # Matches the 8 cm dashed zone on the LiDAR UI.
-STEP_HOLD_S = 0.30  # Seconds a leg cluster must remain inside the raycast zone.
+STEP_RADIUS_M = 0.10  # Matches the 10 cm dashed zone on the LiDAR UI.
+STEP_HOLD_S = 0.50  # Seconds a leg cluster must remain inside the raycast zone.
 STEP_MAX_GAP_S = 1.0  # Tolerates 5 Hz polling and short Wi-Fi latency spikes.
 LOG_INTERVAL = 1.0  # Seconds between waiting status lines.
 
@@ -22,6 +22,7 @@ class LaserAimingState(State):
     hypothensus = staticmethod(hypothensus)
 
     def __init__(self, robot=None, calibration=None, *, next_state=None,
+                 after_cycle_state=None, max_steps=None,
                  hold_seconds=None, finish_on_exit=False,
                  wait_for_step=False, return_home_on_exit=None,
                  step_radius_m=STEP_RADIUS_M, step_hold_s=STEP_HOLD_S,
@@ -29,6 +30,8 @@ class LaserAimingState(State):
         super().__init__(f"laser_aiming_{self.foot}", robot)
         self.calibration = calibration
         self.next_state = next_state
+        self.after_cycle_state = after_cycle_state
+        self.max_steps = max_steps
         self.hold_seconds = hold_seconds
         self.finish_on_exit = finish_on_exit
         self.wait_for_step = wait_for_step
@@ -47,6 +50,7 @@ class LaserAimingState(State):
         self._last_log_state = None
         self._last_log_at = -float("inf")
         self._completed = False
+        self._cycle_finished = False
 
     def _effective_hold_seconds(self):
         return laser_aiming_test.HOLD_SECONDS if self.hold_seconds is None else self.hold_seconds
@@ -76,7 +80,8 @@ class LaserAimingState(State):
         """Return (horizontal, vertical) in radians, with negative pitch toward the floor."""
         leg_scan = getattr(self.calibration, "leg_scan", None) if self.calibration is not None else None
         if step_length_m is None and foot_spacing_m is None and leg_scan is not None:
-            _, targets = plan_steps(leg_scan, ((self.foot, self.step_line),), self.measurements)
+            _, targets = plan_steps(leg_scan, ((self.foot, self.step_line),),
+                                    self.measurements, use_front_foot=True)
             _, x, y, angles = targets[0]
             self.target_floor_xy = (x, y)
             return angles.yaw_rad, angles.pitch_rad
@@ -119,6 +124,7 @@ class LaserAimingState(State):
         self._phase = "idle"
         self._hold_started_at = None
         self._completed = False
+        self._cycle_finished = False
         self._detector = None
         self._last_log_state = None
         self._last_log_at = -float("inf")
@@ -133,6 +139,11 @@ class LaserAimingState(State):
             a, b = laser_aiming_test.angles_to_servos(yaw, pitch)
         except ValueError as error:
             print(f"{self.get_name()} Step {self.step_line} target unavailable: {error}", flush=True)
+            if self.step_line > 1 and self.after_cycle_state is not None:
+                self._completed = True
+                self._cycle_finished = True
+                self.exit()
+                return
             if self.finish_on_exit and self.robot is not None and hasattr(self.robot, "finish"):
                 self.robot.finish()
             return
@@ -152,16 +163,24 @@ class LaserAimingState(State):
         self.raycast_impact_xy, self._raycast_yaw_rad = self._servo_raycast_impact(actual_a, actual_b)
 
         if self.wait_for_step:
+            radius_m = self.step_radius_m
+            leg_centers = getattr(self.calibration, "leg_centers", None) if self.calibration is not None else None
+            if self.step_line == 1 and leg_centers:
+                start_dist = min(math.dist(self.raycast_impact_xy, leg) for leg in leg_centers)
+                if start_dist <= radius_m:
+                    radius_m = max(0.05, start_dist - 0.015)
+            self._active_radius_m = radius_m
             self._detector = TargetZoneDetector(
-                radius_m=self.step_radius_m,
+                radius_m=radius_m,
                 hold_s=self.step_hold_s,
                 max_gap_s=self.step_max_gap_s,
+                require_pair_for_clear=False,
             )
             self._detector.start_target(self.raycast_impact_xy)
             self._phase = "waiting_for_step"
             print(f"{self.get_name()} Raycast impact ({self.raycast_impact_xy[0]:+.3f}, "
                   f"{self.raycast_impact_xy[1]:+.3f}) m — waiting for leg within "
-                  f"{self.step_radius_m * 100:.1f} cm ({self.step_hold_s:.2f} s).", flush=True)
+                  f"{radius_m * 100:.1f} cm ({self.step_hold_s:.2f} s).", flush=True)
         else:
             self._phase = "holding"
             self._hold_started_at = monotonic()
@@ -178,13 +197,10 @@ class LaserAimingState(State):
         if scan is None:
             return self._detector.update(None, ())
         stamp_ns = self._scan_timestamp_ns(scan)
-        sector = min(math.radians(60), max(self.half_angle_rad, abs(self._raycast_yaw_rad) + math.radians(15)))
-        result = analyze_scan(scan, half_angle_rad=sector)
-        centers = [result["clusters"][i - 1]["center"] for i in result["selected_clusters"]]
-        if not centers and self._detector.seen_free and result["reason"] == "no_coherent_pair":
-            accepted = [cluster["center"] for cluster in result["clusters"] if cluster["accepted"]]
-            if 1 <= len(accepted) <= 2:
-                centers = accepted
+        # Check all accepted leg-sized clusters directly around the raycast without global pair filtering,
+        # so unrelated furniture elsewhere in the room cannot trigger ambiguous_target / unknown.
+        result = analyze_scan(scan)
+        centers = [cluster["center"] for cluster in result["clusters"] if cluster["accepted"]]
         return self._detector.update(stamp_ns, centers)
 
     def _log_step_observation(self, obs):
@@ -193,8 +209,9 @@ class LaserAimingState(State):
             self._last_log_state = obs.state
             self._last_log_at = now
             dist_text = "unknown" if obs.distance_m is None else f"{obs.distance_m * 100:.1f} cm"
+            radius_cm = getattr(self, "_active_radius_m", self.step_radius_m) * 100
             print(f"{self.get_name()} Step {self.step_line}: state={obs.state} "
-                  f"distance={dist_text} radius={self.step_radius_m * 100:.1f} cm "
+                  f"distance={dist_text} radius={radius_cm:.1f} cm "
                   f"occupied={obs.occupied_s:.2f}/{self.step_hold_s:.2f} s", flush=True)
 
     def loop(self):
@@ -207,9 +224,15 @@ class LaserAimingState(State):
                 return
             self._log_step_observation(obs)
             if obs.just_confirmed:
-                print(f"{self.get_name()} Step {self.step_line} ({self.foot} foot) reached!", flush=True)
+                completed_step = self.step_line
+                print(f"{self.get_name()} Step {completed_step} ({self.foot} foot) reached!", flush=True)
                 if self.calibration is not None:
-                    self.calibration.step_index += 1
+                    self.calibration.step_index = completed_step + 1
+                    if self.next_state is not None:
+                        self.calibration.next_laser_state = self.next_state
+                self._cycle_finished = self.max_steps is not None and completed_step >= self.max_steps
+                if self._cycle_finished:
+                    print(f"{self.get_name()} Completed {completed_step} steps — returning to user_follow.", flush=True)
                 self._phase = "done"
                 self._completed = True
                 self.exit()
@@ -238,10 +261,13 @@ class LaserAimingState(State):
         super().exit()
         if self._completed:
             self._completed = False
-            if (self.next_state is not None
+            cycle_finished = self._cycle_finished
+            self._cycle_finished = False
+            target_state = self.after_cycle_state if cycle_finished else self.next_state
+            if (target_state is not None
                     and self.robot is not None
                     and getattr(self.robot, "fsm", None) is not None):
-                self.robot.fsm.transition(self.next_state, call_exit=False)
+                self.robot.fsm.transition(target_state, call_exit=False)
             elif self.finish_on_exit and self.robot is not None and hasattr(self.robot, "finish"):
                 self.robot.finish()
 

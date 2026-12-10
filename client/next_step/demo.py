@@ -28,19 +28,21 @@ from next_step.measurements import DEFAULT_MEASUREMENTS
 
 
 class DemoRobot(Main):
-    """Run the NextStep FSM sequence with step-triggered alternating laser aiming."""
+    """Run the NextStep FSM cycle: user_follow -> capture -> N steps -> user_follow."""
 
     def __init__(self, *args, distance_tolerance_m=DISTANCE_TOLERANCE_M,
                  stable_cycles=STABLE_CYCLES,
                  half_angle_rad=FOOTSTEP_HALF_ANGLE_RAD,
                  step_radius_m=STEP_RADIUS_M,
-                 step_hold_s=STEP_HOLD_S, **kwargs):
+                 step_hold_s=STEP_HOLD_S,
+                 steps_per_cycle=3, **kwargs):
         super().__init__(*args, initial_state=USER_FOLLOW, **kwargs)
         self.distance_tolerance_m = distance_tolerance_m
         self.stable_cycles = stable_cycles
         self.half_angle_rad = half_angle_rad
         self.step_radius_m = step_radius_m
         self.step_hold_s = step_hold_s
+        self.steps_per_cycle = steps_per_cycle
 
     def setup(self):
         self.fsm = FiniteStateMachine(self)
@@ -56,13 +58,16 @@ class DemoRobot(Main):
 
         aim_left = self.fsm.states[LASER_AIMING_LEFT]
         aim_right = self.fsm.states[LASER_AIMING_RIGHT]
+
         for state, opposite in ((aim_left, LASER_AIMING_RIGHT), (aim_right, LASER_AIMING_LEFT)):
             state.wait_for_step = True
             state.return_home_on_exit = False
             state.step_radius_m = self.step_radius_m
             state.step_hold_s = self.step_hold_s
             state.half_angle_rad = self.half_angle_rad
+            state.max_steps = self.steps_per_cycle
             state.next_state = opposite
+            state.after_cycle_state = USER_FOLLOW
             state.finish_on_exit = True
 
         self.fsm.transition(USER_FOLLOW)
@@ -83,6 +88,8 @@ def build_parser():
                         help=f"Radius around raycast impact to validate a footstep in cm (default: {STEP_RADIUS_M * 100:g}).")
     parser.add_argument("--step-hold", type=float, default=STEP_HOLD_S,
                         help=f"Seconds a leg cluster must stay inside the raycast zone (default: {STEP_HOLD_S:g}).")
+    parser.add_argument("--steps-per-cycle", type=int, default=3,
+                        help="Number of steps before returning to user_follow (default: 3).")
     parser.add_argument("--dry-run", action="store_true",
                         help="Disable wheel drive commands while running the FSM.")
     return parser
@@ -99,6 +106,8 @@ def main(argv=None):
         parser.error("--step-radius-cm must be strictly positive.")
     if args.step_hold <= 0:
         parser.error("--step-hold must be strictly positive.")
+    if args.steps_per_cycle < 1:
+        parser.error("--steps-per-cycle must be at least 1.")
 
     measurements = replace(DEFAULT_MEASUREMENTS, person_distance_m=args.distance)
     robot = DemoRobot(
@@ -111,6 +120,7 @@ def main(argv=None):
         half_angle_rad=math.radians(args.half_angle_deg),
         step_radius_m=args.step_radius_cm / 100.0,
         step_hold_s=args.step_hold,
+        steps_per_cycle=args.steps_per_cycle,
     )
     robot.run()
 

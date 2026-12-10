@@ -48,7 +48,7 @@ class LidarFootstepTests(unittest.TestCase):
         prompt.assert_not_called()
         bridge.sensor.assert_not_called()
         home = (8, 140)
-        expected = [home, (22, 131), home, (25, 143), home, (29, 127), home]
+        expected = [home, (21, 131), home, (24, 143), home, (28, 127), home]
         self.assertEqual([call.kwargs for call in bridge.move_servo.call_args_list],
                          [dict(a=a, b=b, wait=True) for a, b in expected])
         self.assertEqual([call.args for call in hold.call_args_list], [(HOLD_SECONDS,)] * 5)
@@ -69,7 +69,7 @@ class LidarFootstepTests(unittest.TestCase):
         prompt.assert_not_called()
         bridge.sensor.assert_not_called()
         home = (8, 140)
-        expected = [home, (22, 131), home, (22, 142), home]
+        expected = [home, (21, 131), home, (21, 142), home]
         self.assertEqual([call.kwargs for call in bridge.move_servo.call_args_list],
                          [dict(a=a, b=b, wait=True) for a, b in expected])
         self.assertEqual([call.args for call in hold.call_args_list], [(HOLD_SECONDS,)] * 3)
@@ -158,8 +158,8 @@ class LidarFootstepTests(unittest.TestCase):
             # The recorded setpoints predate the empirical shin-to-foot correction.
             run_trial(bridge, SAME_LINE, project=True, measurements=replace(DEFAULT_MEASUREMENTS, shin_to_foot_m=0))
         text = " ".join(call.args[0] for call in log.call_args_list)
-        self.assertIn("A=30, B=228", text)
-        self.assertIn("A=30, B=220", text)
+        self.assertIn("A=29, B=228", text)
+        self.assertIn("A=29, B=220", text)
         prompt.assert_not_called()
         bridge.move_servo.assert_not_called()
 

@@ -16,7 +16,7 @@ from next_step.measurements import (
 
 class MeasurementsTests(unittest.TestCase):
     def test_level_reference_with_vertical_sensor_offset(self):
-        for height, offset in ((0.315, 0.101), (0.330, 0.116)):
+        for height, offset in ((0.297, 0.1095), (0.315, 0.1275), (0.330, 0.1425)):
             config = Measurements(laser_height_m=height)
             self.assertAlmostEqual(config.laser_above_lidar_m, offset)
             for lateral in (-0.2, 0.0, 0.2):
@@ -45,7 +45,7 @@ class MeasurementsTests(unittest.TestCase):
         ground = config.ground_distance_m(forward, lateral)
         self.assertAlmostEqual(ground, 2.034, places=3)
         self.assertAlmostEqual(math.degrees(config.horizontal_angle_rad(forward, lateral)), 5.29, places=2)
-        self.assertAlmostEqual(math.degrees(config.vertical_angle_rad(ground)), -8.80, places=2)
+        self.assertAlmostEqual(math.degrees(config.vertical_angle_rad(ground)), -8.31, places=2)
 
     def test_default_limits_match_documented_geometry(self):
         config = Measurements()
@@ -53,8 +53,8 @@ class MeasurementsTests(unittest.TestCase):
         self.assertAlmostEqual(near, 1.775)
         self.assertAlmostEqual(far, 2.025)
         pitch, yaw = config.laser_angle_limits("left").to_degrees()
-        self.assertAlmostEqual(pitch[0], -10.0388588165)
-        self.assertAlmostEqual(pitch[1], -8.7762345656)
+        self.assertAlmostEqual(pitch[0], -9.47591877296818)
+        self.assertAlmostEqual(pitch[1], -8.281897604122614)
         self.assertAlmostEqual(yaw[0], -8.0170930737)
         self.assertAlmostEqual(yaw[1], -3.5322945839)
         right_pitch, right_yaw = config.laser_angle_limits("right").to_degrees()
@@ -80,7 +80,7 @@ class MeasurementsTests(unittest.TestCase):
                         self.assertLessEqual(angles.yaw_rad, limits.yaw_rad[1])
 
     def test_invalid_dimensions_and_targets_are_rejected(self):
-        for kwargs in ({"laser_height_m": 0}, {"person_distance_m": -1}, {"shin_to_foot_m": -0.01},
+        for kwargs in ({"laser_height_m": 0}, {"person_distance_m": -1}, {"shin_to_foot_m": math.nan},
                        {"robot_height_m": math.nan}, {"person_height_m": math.inf},
                        {"foot_spacing_m": (0.5, 0.25)}, {"step_length_m": (0.2,)},
                        {"step_length_m": (0.2, 2.275)}, {"foot_spacing_m": (0, 0.5)},
@@ -105,20 +105,20 @@ class MeasurementsTests(unittest.TestCase):
             with patch("builtins.print") as output:
                 state.enter()
                 state.loop()
-                self.assertIn("Step target:", output.call_args.args[0])
+                self.assertIn("Step 1 (", output.call_args.args[0])
 
     def test_initial_distance_fallback_and_unreachable_step(self):
         state = LaserAimingLeftState()
         self.assertEqual(state.hypothensus(0.3, 0.4), 0.5)
         yaw, pitch = state.compute_next_step_angle(0.5, 0.4)
         self.assertAlmostEqual(yaw, math.atan2(-0.2, 2.275 - 0.5))
-        self.assertAlmostEqual(pitch, -math.atan2(0.315, math.hypot(1.775, 0.2)))
-        state = LaserAimingLeftState(calibration=SimpleNamespace(leg_position_m=(0.25, 0)))
+        self.assertAlmostEqual(pitch, -math.atan2(0.297, math.hypot(1.775, 0.2)))
+        state = LaserAimingLeftState(calibration=SimpleNamespace(leg_position_m=(0.15, 0)))
         with self.assertRaises(ValueError):
             state.compute_next_step_angle()
         with patch("builtins.print") as output:
             state.enter()
-            self.assertIn("Step target unavailable", output.call_args.args[0])
+            self.assertIn("target unavailable", output.call_args.args[0])
 
 
 class LaserStateIntegrationTests(unittest.TestCase):

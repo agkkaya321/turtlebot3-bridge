@@ -95,7 +95,7 @@ class TrialTests(unittest.TestCase):
                 bridge = Mock(spec=["sensor"])
                 bridge.sensor.side_effect = frames
                 with patch("next_step.laser_aiming.footstep_trial.time.sleep"), patch("builtins.print") as log:
-                    run_trial(bridge, sequence)
+                    run_trial(bridge, sequence, radius_m=0.09)
                 events = [c.args[0] for c in log.call_args_list if "target_zone_occupied" in c.args[0]]
                 self.assertEqual(events, [f"step={i} target_zone_occupied" for i in range(1, len(sequence)+1)])
                 self.assertEqual(bridge.sensor.call_count, len(frames))

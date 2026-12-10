@@ -22,7 +22,7 @@ class LaserAimingState(State):
     hypothensus = staticmethod(hypothensus)
 
     def __init__(self, robot=None, calibration=None, *, next_state=None,
-                 after_cycle_state=None, max_steps=None,
+                 after_cycle_state=None, max_steps=None, gather_last_step=False,
                  hold_seconds=None, finish_on_exit=False,
                  wait_for_step=False, return_home_on_exit=None,
                  step_radius_m=STEP_RADIUS_M, step_hold_s=STEP_HOLD_S,
@@ -32,6 +32,7 @@ class LaserAimingState(State):
         self.next_state = next_state
         self.after_cycle_state = after_cycle_state
         self.max_steps = max_steps
+        self.gather_last_step = gather_last_step
         self.hold_seconds = hold_seconds
         self.finish_on_exit = finish_on_exit
         self.wait_for_step = wait_for_step
@@ -49,6 +50,8 @@ class LaserAimingState(State):
         self._hold_started_at = None
         self._last_log_state = None
         self._last_log_at = -float("inf")
+        self._last_overlay_at = -float("inf")
+        self._last_nearest_xy = None
         self._completed = False
         self._cycle_finished = False
 
@@ -56,10 +59,27 @@ class LaserAimingState(State):
         return laser_aiming_test.HOLD_SECONDS if self.hold_seconds is None else self.hold_seconds
 
     @property
-    def step_line(self):
+    def step_number(self):
         if self.calibration is not None:
             return getattr(self.calibration, "step_index", 1)
         return 1
+
+    @property
+    def is_gather_step(self):
+        return bool(self.gather_last_step and self.max_steps is not None and self.step_number == self.max_steps + 1)
+
+    @property
+    def total_cycle_steps(self):
+        if self.max_steps is None:
+            return None
+        return self.max_steps + 1 if self.gather_last_step else self.max_steps
+
+    @property
+    def step_line(self):
+        number = self.step_number
+        if self.is_gather_step:
+            return self.max_steps
+        return number
 
     @property
     def initial_distance_m(self):
@@ -101,6 +121,48 @@ class LaserAimingState(State):
         impact = ground_impact(origin, LaserAngles(pitch_rad=pitch_rad, yaw_rad=yaw_rad))
         return impact, yaw_rad
 
+    def _project_xz(self, xy):
+        axes = getattr(self.calibration, "leg_axes", None) if self.calibration is not None else None
+        if axes is None or xy is None:
+            return None
+        return (axes.x.x * xy[0] + axes.x.y * xy[1],
+                axes.z.x * xy[0] + axes.z.y * xy[1])
+
+    def _publish_overlay(self, *, live=None):
+        if self.robot is None or not hasattr(self.robot, "publish_lidar_overlay"):
+            return
+        axes = getattr(self.calibration, "leg_axes", None) if self.calibration is not None else None
+        legs = getattr(self.calibration, "leg_centers", None) if self.calibration is not None else None
+        mid = getattr(self.calibration, "leg_position_m", None) if self.calibration is not None else None
+        self.robot.publish_lidar_overlay({
+            "active": True,
+            "axes": {"x": [axes.x.x, axes.x.y], "z": [axes.z.x, axes.z.y]} if axes is not None else None,
+            "midpoint": [mid[0], mid[1]] if mid is not None else None,
+            "legs": {"left": [legs[0][0], legs[0][1]], "right": [legs[1][0], legs[1][1]]} if legs and len(legs) == 2 else None,
+            "target": [self.target_floor_xy[0], self.target_floor_xy[1]] if self.target_floor_xy is not None else None,
+            "foot": self.foot,
+            "step": self.step_number,
+            "gather": self.is_gather_step,
+            "live": live,
+        })
+
+    def _build_live_projection(self, nearest_xy):
+        ray_xz = self._project_xz(self.raycast_impact_xy)
+        target_xz = self._project_xz(self.target_floor_xy)
+        leg_xz = self._project_xz(nearest_xy)
+        live = {}
+        if leg_xz is not None:
+            live["leg_xz"] = [leg_xz[0], leg_xz[1]]
+            live["leg_xy"] = [nearest_xy[0], nearest_xy[1]]
+        if ray_xz is not None:
+            live["raycast_xz"] = [ray_xz[0], ray_xz[1]]
+        if target_xz is not None:
+            live["target_xz"] = [target_xz[0], target_xz[1]]
+        if leg_xz is not None and ray_xz is not None:
+            live["delta_xz_cm"] = [(leg_xz[0] - ray_xz[0]) * 100.0,
+                                   (leg_xz[1] - ray_xz[1]) * 100.0]
+        return live or None
+
     def _move_servo_checked(self, label, a, b):
         print(f"{self.get_name()} {label}: A={a} deg, B={b} deg", flush=True)
         if self.robot is None or not hasattr(self.robot, "move_servo"):
@@ -128,6 +190,8 @@ class LaserAimingState(State):
         self._detector = None
         self._last_log_state = None
         self._last_log_at = -float("inf")
+        self._last_overlay_at = -float("inf")
+        self._last_nearest_xy = None
         self.servo_target = None
         self.target_floor_xy = None
         self.raycast_impact_xy = None
@@ -138,8 +202,8 @@ class LaserAimingState(State):
             yaw, pitch = self.compute_next_step_angle()
             a, b = laser_aiming_test.angles_to_servos(yaw, pitch)
         except ValueError as error:
-            print(f"{self.get_name()} Step {self.step_line} target unavailable: {error}", flush=True)
-            if self.step_line > 1 and self.after_cycle_state is not None:
+            print(f"{self.get_name()} Step {self.step_number} target unavailable: {error}", flush=True)
+            if self.step_number > 1 and self.after_cycle_state is not None:
                 self._completed = True
                 self._cycle_finished = True
                 self.exit()
@@ -152,20 +216,26 @@ class LaserAimingState(State):
         floor_text = ""
         if self.target_floor_xy is not None:
             floor_text = f"floor ({self.target_floor_xy[0]:+.3f}, {self.target_floor_xy[1]:+.3f}) m, "
-        print(f"{self.get_name()} Step {self.step_line} ({self.foot} foot): {floor_text}"
+        step_role = f", gather on line {self.step_line}" if self.is_gather_step else ""
+        print(f"{self.get_name()} Step {self.step_number} ({self.foot} foot{step_role}): {floor_text}"
               f"yaw {math.degrees(yaw):+.2f} deg, pitch {math.degrees(pitch):+.2f} deg, "
               f"A={a} deg, B={b} deg.", flush=True)
+
+        self._publish_overlay(live=self._build_live_projection(None))
 
         if self.robot is None or not hasattr(self.robot, "move_servo"):
             return
 
-        actual_a, actual_b = self._move_servo_checked(f"Step {self.step_line} ({self.foot} foot)", a, b)
+        actual_a, actual_b = self._move_servo_checked(
+            f"Step {self.step_number} ({self.foot} foot{step_role})", a, b
+        )
         self.raycast_impact_xy, self._raycast_yaw_rad = self._servo_raycast_impact(actual_a, actual_b)
+        self._publish_overlay(live=self._build_live_projection(None))
 
         if self.wait_for_step:
             radius_m = self.step_radius_m
             leg_centers = getattr(self.calibration, "leg_centers", None) if self.calibration is not None else None
-            if self.step_line == 1 and leg_centers:
+            if self.step_number == 1 and leg_centers:
                 start_dist = min(math.dist(self.raycast_impact_xy, leg) for leg in leg_centers)
                 if start_dist <= radius_m:
                     radius_m = max(0.05, start_dist - 0.015)
@@ -195,12 +265,20 @@ class LaserAimingState(State):
     def _observe_step(self):
         scan = self.robot.scan(max_age=SCAN_MAX_AGE)
         if scan is None:
+            self._last_nearest_xy = None
             return self._detector.update(None, ())
         stamp_ns = self._scan_timestamp_ns(scan)
         # Check all accepted leg-sized clusters directly around the raycast without global pair filtering,
         # so unrelated furniture elsewhere in the room cannot trigger ambiguous_target / unknown.
         result = analyze_scan(scan)
         centers = [cluster["center"] for cluster in result["clusters"] if cluster["accepted"]]
+        self._last_nearest_xy = (
+            min(centers, key=lambda c: math.dist(self.raycast_impact_xy, c)) if centers else None
+        )
+        now = getattr(self.robot, "t", 0.0)
+        if now - self._last_overlay_at >= 0.4:
+            self._last_overlay_at = now
+            self._publish_overlay(live=self._build_live_projection(self._last_nearest_xy))
         return self._detector.update(stamp_ns, centers)
 
     def _log_step_observation(self, obs):
@@ -210,9 +288,18 @@ class LaserAimingState(State):
             self._last_log_at = now
             dist_text = "unknown" if obs.distance_m is None else f"{obs.distance_m * 100:.1f} cm"
             radius_cm = getattr(self, "_active_radius_m", self.step_radius_m) * 100
-            print(f"{self.get_name()} Step {self.step_line}: state={obs.state} "
+            axes_text = ""
+            live = self._build_live_projection(self._last_nearest_xy)
+            if live and "leg_xz" in live and "raycast_xz" in live:
+                lx, lz = live["leg_xz"]
+                rx, rz = live["raycast_xz"]
+                dx, dz = live["delta_xz_cm"]
+                axes_text = (f" | leg(X,Z)=({lx:+.3f}, {lz:+.3f}) m "
+                             f"ray(X,Z)=({rx:+.3f}, {rz:+.3f}) m "
+                             f"dX={dx:+.1f} cm dZ={dz:+.1f} cm")
+            print(f"{self.get_name()} Step {self.step_number}: state={obs.state} "
                   f"distance={dist_text} radius={radius_cm:.1f} cm "
-                  f"occupied={obs.occupied_s:.2f}/{self.step_hold_s:.2f} s", flush=True)
+                  f"occupied={obs.occupied_s:.2f}/{self.step_hold_s:.2f} s{axes_text}", flush=True)
 
     def loop(self):
         if self.robot is not None and hasattr(self.robot, "stop"):
@@ -224,15 +311,18 @@ class LaserAimingState(State):
                 return
             self._log_step_observation(obs)
             if obs.just_confirmed:
-                completed_step = self.step_line
-                print(f"{self.get_name()} Step {completed_step} ({self.foot} foot) reached!", flush=True)
+                completed_step = self.step_number
+                gather_label = ", gather" if self.is_gather_step else ""
+                print(f"{self.get_name()} Step {completed_step} ({self.foot} foot{gather_label}) reached!", flush=True)
                 if self.calibration is not None:
                     self.calibration.step_index = completed_step + 1
                     if self.next_state is not None:
                         self.calibration.next_laser_state = self.next_state
-                self._cycle_finished = self.max_steps is not None and completed_step >= self.max_steps
+                total_steps = self.total_cycle_steps
+                self._cycle_finished = total_steps is not None and completed_step >= total_steps
                 if self._cycle_finished:
-                    print(f"{self.get_name()} Completed {completed_step} steps — returning to user_follow.", flush=True)
+                    summary = f"{self.max_steps}+1" if self.gather_last_step else str(completed_step)
+                    print(f"{self.get_name()} Completed {summary} steps — returning to user_follow.", flush=True)
                 self._phase = "done"
                 self._completed = True
                 self.exit()

@@ -13,6 +13,8 @@ class PostureStore:
         self._received = 0
         self._camera_view_requested = 0
         self._calibration = None
+        self._lidar_overlay = None
+        self._lidar_overlay_at = 0.0
 
     def request_camera_view(self):
         with self._lock:
@@ -120,3 +122,61 @@ class PostureStore:
             if packet.get("score") is not None and now - packet["score_time"] > 0.5:
                 return {**packet, "score": None}
             return packet
+
+    def update_lidar_overlay(self, packet):
+        def valid_xy(value):
+            return (isinstance(value, list) and len(value) == 2
+                    and all(type(v) in (float, int) and math.isfinite(v) for v in value))
+
+        if not isinstance(packet, dict):
+            raise ValueError("Expected a JSON object.")
+        if packet.get("active") is False:
+            with self._lock:
+                self._lidar_overlay = None
+                self._lidar_overlay_at = 0.0
+            return
+        axes = packet.get("axes")
+        if axes is not None and not (isinstance(axes, dict) and valid_xy(axes.get("x")) and valid_xy(axes.get("z"))):
+            raise ValueError("Invalid LiDAR axes.")
+        midpoint = packet.get("midpoint")
+        if midpoint is not None and not valid_xy(midpoint):
+            raise ValueError("Invalid midpoint.")
+        legs = packet.get("legs")
+        if legs is not None and not (isinstance(legs, dict) and valid_xy(legs.get("left")) and valid_xy(legs.get("right"))):
+            raise ValueError("Invalid leg reference points.")
+        target = packet.get("target")
+        if target is not None and not valid_xy(target):
+            raise ValueError("Invalid planned target.")
+        live = packet.get("live")
+        clean_live = None
+        if live is not None:
+            if not isinstance(live, dict):
+                raise ValueError("Invalid live projection payload.")
+            clean_live = {}
+            for key in ("leg_xz", "leg_xy", "raycast_xz", "target_xz", "delta_xz_cm"):
+                value = live.get(key)
+                if value is not None:
+                    if not valid_xy(value):
+                        raise ValueError(f"Invalid live.{key}.")
+                    clean_live[key] = value
+        clean = {
+            "active": True,
+            "axes": axes,
+            "midpoint": midpoint,
+            "legs": legs,
+            "target": target,
+            "foot": packet.get("foot") if packet.get("foot") in ("left", "right") else None,
+            "step": packet.get("step") if type(packet.get("step")) is int else None,
+            "gather": bool(packet.get("gather", False)),
+            "live": clean_live,
+        }
+        with self._lock:
+            self._lidar_overlay = clean
+            self._lidar_overlay_at = time.monotonic()
+
+    def lidar_overlay_snapshot(self):
+        with self._lock:
+            if self._lidar_overlay is None or time.monotonic() - self._lidar_overlay_at >= 60:
+                self._lidar_overlay = None
+                return {"active": False}
+            return dict(self._lidar_overlay)

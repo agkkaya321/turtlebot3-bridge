@@ -196,6 +196,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, POSTURE.snapshot())
         if url.path == "/local/calibration":
             return self.send(200, POSTURE.calibration_snapshot())
+        if url.path == "/local/lidar_overlay":
+            return self.send(200, POSTURE.lidar_overlay_snapshot())
         if url.path == "/api/camera/frame":
             return self.camera_frame()
         if url.path in ("/", "/index.html"):
@@ -216,12 +218,14 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if ARGS.preview:
             return self.send(403, {"error": "Commandes désactivées en mode aperçu", "preview": True})
-        if url.path in ("/local/posture", "/local/calibration"):
+        if url.path in ("/local/posture", "/local/calibration", "/local/lidar_overlay"):
             try:
                 if url.path == "/local/posture":
                     POSTURE.update(json.loads(self.body(max_size=750_000)))
-                else:
+                elif url.path == "/local/calibration":
                     POSTURE.update_calibration(json.loads(self.body()))
+                else:
+                    POSTURE.update_lidar_overlay(json.loads(self.body()))
             except (ValueError, UnicodeDecodeError) as error:
                 return self.send(400, {"error": str(error)})
             return self.send(200, {"ok": True})

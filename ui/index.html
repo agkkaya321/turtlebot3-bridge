@@ -119,6 +119,7 @@
       <option value="0">auto</option><option value="1">1 m</option><option value="2">2 m</option><option value="3.5">3,5 m</option></select></span></h2>
     <canvas id="lidar" height="320"></canvas>
     <div class="note" id="lidarInfo">En attente de /scan…</div>
+    <div class="note" id="lidarAxesInfo" hidden></div>
   </section>
 
   <section class="card" id="odomPanel" data-panel="capteurs" hidden>
@@ -505,6 +506,112 @@ function drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray) {
   ctx.restore();
 }
 
+let lidarOverlay = null;
+
+async function pollLidarOverlay() {
+  if (activeView !== "capteurs" || document.hidden) return;
+  try {
+    const response = await fetch("/local/lidar_overlay", { cache: "no-store", signal: AbortSignal.timeout(1000) });
+    const data = response.ok ? await response.json() : null;
+    lidarOverlay = data && data.active ? data : null;
+  } catch (_) { lidarOverlay = null; }
+  drawLidar();
+}
+
+function drawLidarOverlay(ctx, cxs, cys, scale, maxRange, overlay) {
+  if (!overlay || !overlay.active) return;
+  const toCanvas = (x, y) => [cxs - y * scale, cys - x * scale];
+  ctx.save();
+  ctx.font = "11px sans-serif";
+
+  // Scene axes: +X from robot through midpoint; +Z perpendicular through midpoint (anatomical left).
+  if (overlay.axes && overlay.axes.x && overlay.axes.z && overlay.midpoint) {
+    const [ax, ay] = overlay.axes.x;
+    const [zx, zy] = overlay.axes.z;
+    const [mx, my] = overlay.midpoint;
+    const midDist = Math.hypot(mx, my);
+
+    // +X walking axis (green dashed).
+    const xLen = Math.min(maxRange, midDist + 0.30);
+    const [x0, y0] = toCanvas(0, 0);
+    const [x1, y1] = toCanvas(ax * xLen, ay * xLen);
+    ctx.strokeStyle = "rgba(64, 239, 152, 0.75)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+    ctx.fillStyle = "#40ef98";
+    ctx.fillText("+X", x1 + 4, y1 - 4);
+
+    // +Z foot-line axis through midpoint (cyan dashed).
+    const zHalf = 0.45;
+    const [zaX, zaY] = toCanvas(mx - zx * zHalf, my - zy * zHalf);
+    const [zbX, zbY] = toCanvas(mx + zx * zHalf, my + zy * zHalf);
+    ctx.strokeStyle = "rgba(87, 214, 255, 0.75)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(zaX, zaY);
+    ctx.lineTo(zbX, zbY);
+    ctx.stroke();
+    ctx.fillStyle = "#57d6ff";
+    ctx.fillText("+Z (G)", zbX + 4, zbY + 4);
+
+    // Midpoint marker (white cross).
+    const [mpx, mpy] = toCanvas(mx, my);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(mpx - 4, mpy); ctx.lineTo(mpx + 4, mpy);
+    ctx.moveTo(mpx, mpy - 4); ctx.lineTo(mpx, mpy + 4);
+    ctx.stroke();
+  }
+
+  // Reference leg markers captured at start of cycle.
+  if (overlay.legs && overlay.legs.left && overlay.legs.right) {
+    ctx.setLineDash([]);
+    for (const [key, label, color] of [["left", "L", "#40ef98"], ["right", "R", "#57d6ff"]]) {
+      const [lx, ly] = overlay.legs[key];
+      if (Math.hypot(lx, ly) > maxRange) continue;
+      const [px, py] = toCanvas(lx, ly);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 4.5, 0, 2 * Math.PI);
+      ctx.stroke();
+      ctx.fillText(label, px + 6, py + 4);
+    }
+  }
+
+  // Planned floor target (amber ring, to compare directly with the red rounded servo raycast).
+  if (overlay.target && Math.hypot(overlay.target[0], overlay.target[1]) <= maxRange) {
+    const [px, py] = toCanvas(overlay.target[0], overlay.target[1]);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#ffd166";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(px, py, 5.5, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+
+  // Live nearest leg cluster projected onto the axes (white ring).
+  if (overlay.live && overlay.live.leg_xy && Math.hypot(overlay.live.leg_xy[0], overlay.live.leg_xy[1]) <= maxRange) {
+    const [px, py] = toCanvas(overlay.live.leg_xy[0], overlay.live.leg_xy[1]);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(px, py, 6.5, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 function drawLidar() {
   if ($("#lidarPanel").hidden) return;
   const scan = sensor("scan");
@@ -526,6 +633,7 @@ function drawLidar() {
     ctx.beginPath(); ctx.arc(cxs, cys, r * scale, 0, 2 * Math.PI); ctx.stroke();
     ctx.fillText(`${r} m`, cxs + 3, cys - r * scale + 12);
   }
+  drawLidarOverlay(ctx, cxs, cys, scale, maxRange, lidarOverlay);
   let front = null;
   const near = css("--near"), far = css("--scan");
   scan.ranges.forEach((r, i) => {
@@ -551,7 +659,36 @@ function drawLidar() {
       laserText = ` · laser : horizontal/haut [${ab}]`;
     }
   }
-  $("#lidarInfo").textContent = `${valid.length}/${scan.ranges.length} mesures valides · obstacle devant (±15°) : ${front === null ? "aucun" : fmt(front, 2, " m")}${laserText}`;
+  let overlayText = "";
+  if (lidarOverlay && lidarOverlay.active && lidarOverlay.step != null) {
+    const footLabel = lidarOverlay.foot === "left" ? "G" : lidarOverlay.foot === "right" ? "D" : "";
+    const gatherLabel = lidarOverlay.gather ? ", rassemblement" : "";
+    let deltaText = "";
+    if (ray && ray.hitsFloor && lidarOverlay.target) {
+      const errCm = Math.hypot(ray.x - lidarOverlay.target[0], ray.y - lidarOverlay.target[1]) * 100;
+      deltaText = ` · écart cible/raycast ${errCm.toFixed(1)} cm`;
+    }
+    overlayText = ` · pas ${lidarOverlay.step} (${footLabel}${gatherLabel})${deltaText}`;
+  }
+  $("#lidarInfo").textContent = `${valid.length}/${scan.ranges.length} mesures valides · obstacle devant (±15°) : ${front === null ? "aucun" : fmt(front, 2, " m")}${laserText}${overlayText}`;
+  const axesEl = $("#lidarAxesInfo");
+  const live = lidarOverlay && lidarOverlay.active ? lidarOverlay.live : null;
+  if (live && (live.leg_xz || live.raycast_xz || live.target_xz)) {
+    const fmtXZ = (p) => `(${p[0] >= 0 ? "+" : ""}${p[0].toFixed(3)}, ${p[1] >= 0 ? "+" : ""}${p[1].toFixed(3)}) m`;
+    const parts = [];
+    if (live.leg_xz) parts.push(`Jambe (X, Z) : ${fmtXZ(live.leg_xz)}`);
+    if (live.raycast_xz) parts.push(`Raycast (X, Z) : ${fmtXZ(live.raycast_xz)}`);
+    if (live.target_xz) parts.push(`Cible (X, Z) : ${fmtXZ(live.target_xz)}`);
+    if (live.delta_xz_cm) {
+      const [dx, dz] = live.delta_xz_cm;
+      parts.push(`Écart jambe − raycast : ΔX ${dx >= 0 ? "+" : ""}${dx.toFixed(1)} cm, ΔZ ${dz >= 0 ? "+" : ""}${dz.toFixed(1)} cm`);
+    }
+    axesEl.textContent = parts.join(" · ");
+    axesEl.hidden = false;
+  } else {
+    axesEl.textContent = "";
+    axesEl.hidden = true;
+  }
 }
 
 /* ---------- Driving ---------- */
@@ -1136,6 +1273,7 @@ function selectView() {
   $("#nextView").disabled = view === views[views.length - 1];
   drawLidar(); renderOdom();
   if (!previewMode && (activeView === "pilotage" || activeView === "capteurs")) pollServo();
+  if (!previewMode && activeView === "capteurs") pollLidarOverlay();
 }
 window.addEventListener("hashchange", () => { selectView(); $("#workspaceLabel").focus({ preventScroll: true }); window.scrollTo(0, 0); });
 $("#previousView").onclick = () => { const i = views.findIndex(v => v.id === activeView); if (i > 0) location.hash = views[i - 1].id; };
@@ -1173,6 +1311,8 @@ async function boot() {
   setInterval(refreshTopics, 5000);
   pollServo();
   setInterval(pollServo, 500);
+  pollLidarOverlay();
+  setInterval(pollLidarOverlay, 400);
   cameraLoop(); pollCamera(); pollCalibration();
   setInterval(renderCamera, 500);
   setInterval(pollCamera, 2000);

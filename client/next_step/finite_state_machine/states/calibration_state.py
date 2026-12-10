@@ -34,6 +34,7 @@ class Calibration:
     def __init__(self, robot):
         self.servo_home_reached = None
         self.leg_scan = None
+        self.leg_axes = None
         self.leg_centers = None
         self.leg_position_m = None
         self.step_index = 1
@@ -52,6 +53,7 @@ class Calibration:
         self.reference = None
         self.distance_m = None
         self.leg_scan = None
+        self.leg_axes = None
         self.leg_centers = None
         self.leg_position_m = None
         self.step_index = 1

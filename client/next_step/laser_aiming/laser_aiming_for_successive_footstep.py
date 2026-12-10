@@ -8,9 +8,9 @@ from pathlib import Path
 import sys
 
 if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from next_step.laser_aiming_test import angles_to_servos, run_cli, run_targets
+from next_step.laser_aiming.laser_aiming_test import angles_to_servos, run_cli, run_targets
 from next_step.measurements import DEFAULT_MEASUREMENTS
 
 

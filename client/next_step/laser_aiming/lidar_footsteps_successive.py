@@ -4,9 +4,9 @@ from pathlib import Path
 import sys
 
 if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from next_step.footstep_trial import main
+from next_step.laser_aiming.footstep_trial import main
 
 SUCCESSIVE = (("left", 1), ("right", 2), ("left", 3))
 

@@ -8,7 +8,7 @@ import time
 from urllib.error import URLError
 
 from next_step.axis import axes_for_pair, capture_pair
-from next_step.laser_aiming_test import angles_to_servos, run_targets
+from next_step.laser_aiming.laser_aiming_test import angles_to_servos, run_targets
 from next_step.leg_detection.cluster_diagnostics import diagnose_clusters, print_candidates, read_candidates
 from next_step.leg_detection.lidar import analyze_scan, FOOTSTEP_HALF_ANGLE_RAD, PAIR_MIN_LATERAL_SEPARATION
 from next_step.leg_detection.target_zone import TargetZoneDetector

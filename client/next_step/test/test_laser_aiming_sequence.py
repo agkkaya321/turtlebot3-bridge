@@ -3,8 +3,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from next_step import laser_aiming_test as laser
-from next_step import laser_aiming_for_successive_footstep as successive
+from next_step.laser_aiming import laser_aiming_test as laser
+from next_step.laser_aiming import laser_aiming_for_successive_footstep as successive
 from next_step.measurements import Measurements
 
 

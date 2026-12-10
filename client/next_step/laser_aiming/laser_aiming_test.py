@@ -12,10 +12,8 @@ import sys
 import time
 
 if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from next_step.finite_state_machine.states.laser_aiming_left_state import LaserAimingLeftState
-from next_step.finite_state_machine.states.laser_aiming_right_state import LaserAimingRightState
 from robot import BridgeClient
 
 
@@ -68,6 +66,9 @@ def run_targets(bridge, targets):
         move(bridge, "Final home", *home)
 
 def run(bridge):
+    from next_step.finite_state_machine.states.laser_aiming_left_state import LaserAimingLeftState
+    from next_step.finite_state_machine.states.laser_aiming_right_state import LaserAimingRightState
+
     run_targets(bridge, [("Left foot", servo_target(LaserAimingLeftState())),
                          ("Right foot", servo_target(LaserAimingRightState()))])
 

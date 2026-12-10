@@ -8,18 +8,27 @@ from ..state import State
 SLIDING_WINDOW_SIZE = 20
 REACTIVITY_CONSTANT = 0.5
 SCAN_MAX_AGE = 0.5  # Seconds.
+DISTANCE_TOLERANCE_M = 0.08  # Meters around person_distance_m to consider positioned.
+STABLE_CYCLES = 10  # Consecutive cycles within tolerance before exiting (1 s at 10 Hz).
 
 class UserFollowState(State):
-    def __init__(self, robot=None):
+    def __init__(self, robot=None, *, next_state=None,
+                 distance_tolerance_m=DISTANCE_TOLERANCE_M,
+                 stable_cycles=STABLE_CYCLES):
         super().__init__("user_follow", robot)
         self.distance_measurements = deque(maxlen=SLIDING_WINDOW_SIZE)
         self.tracker = TargetTracker()
+        self.next_state = next_state
+        self.distance_tolerance_m = distance_tolerance_m
+        self.stable_cycles = stable_cycles
         self.target = None
         self.r = None
         self.r_smooth = None
         self.raw_speed = 0.0
         self.speed = 0.0
         self.diagnostics = None
+        self._stable_count = 0
+        self._completed = False
 
     def get_name(self):
         return "[USER_FOLLOW]"
@@ -40,6 +49,8 @@ class UserFollowState(State):
         self._reset()
         self.diagnostics = None
         self._last_debug = -float("inf")
+        self._stable_count = 0
+        self._completed = False
         super().enter()
 
     def loop(self):
@@ -58,6 +69,7 @@ class UserFollowState(State):
         self.target = self.diagnostics["target"]
 
         if self.target is None:
+            self._stable_count = 0
             self._reset(keep_tracking=True)
             return
 
@@ -65,6 +77,20 @@ class UserFollowState(State):
         self.distance_measurements.append(self.r)
         self.r_smooth = self.compute_sliding_window(self.distance_measurements)
 
+        if (self.next_state is not None
+                and abs(self.r_smooth - self.measurements.person_distance_m) <= self.distance_tolerance_m):
+            self.raw_speed = 0.0
+            self.speed = 0.0
+            self.robot.stop()
+            self._stable_count += 1
+            if self._stable_count >= self.stable_cycles:
+                print(f"{self.get_name()} Target distance reached "
+                      f"({self.r_smooth:.2f} m; target {self.measurements.person_distance_m:.2f} m).", flush=True)
+                self._completed = True
+                self.exit()
+            return
+
+        self._stable_count = 0
         limit = self.robot.max_wheel_speed()
 
         self.raw_speed = self.adapt_speed()
@@ -79,8 +105,15 @@ class UserFollowState(State):
 
     def exit(self):
         self._reset()
+        self._stable_count = 0
         self.diagnostics = None
         super().exit()
+        if self._completed:
+            self._completed = False
+            if (self.next_state is not None
+                    and self.robot is not None
+                    and getattr(self.robot, "fsm", None) is not None):
+                self.robot.fsm.transition(self.next_state, call_exit=False)
 
     @staticmethod
     def manhattan_distance(x, y):

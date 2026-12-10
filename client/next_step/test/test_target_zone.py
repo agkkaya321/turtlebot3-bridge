@@ -4,10 +4,10 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from next_step.footstep_trial import run_trial
+from next_step.laser_aiming.footstep_trial import run_trial
 from next_step.leg_detection.target_zone import TargetZoneDetector
-from next_step.lidar_footsteps_same_line import SAME_LINE
-from next_step.lidar_footsteps_successive import SUCCESSIVE
+from next_step.laser_aiming.lidar_footsteps_same_line import SAME_LINE
+from next_step.laser_aiming.lidar_footsteps_successive import SUCCESSIVE
 from next_step.measurements import LaserAngles, ground_impact
 
 
@@ -94,7 +94,7 @@ class TrialTests(unittest.TestCase):
                         append_scan()
                 bridge = Mock(spec=["sensor"])
                 bridge.sensor.side_effect = frames
-                with patch("next_step.footstep_trial.time.sleep"), patch("builtins.print") as log:
+                with patch("next_step.laser_aiming.footstep_trial.time.sleep"), patch("builtins.print") as log:
                     run_trial(bridge, sequence)
                 events = [c.args[0] for c in log.call_args_list if "target_zone_occupied" in c.args[0]]
                 self.assertEqual(events, [f"step={i} target_zone_occupied" for i in range(1, len(sequence)+1)])

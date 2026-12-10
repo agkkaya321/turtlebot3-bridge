@@ -9,7 +9,8 @@ SLIDING_WINDOW_SIZE = 20
 REACTIVITY_CONSTANT = 0.5
 SCAN_MAX_AGE = 0.5  # Seconds.
 DISTANCE_TOLERANCE_M = 0.08  # Meters around person_distance_m to consider positioned.
-STABLE_CYCLES = 10  # Consecutive cycles within tolerance before exiting (1 s at 10 Hz).
+STABLE_CYCLES = 5  # Consecutive cycles within tolerance before exiting (1 s at 5 Hz).
+LOG_INTERVAL = 1.0  # Seconds between status lines.
 
 class UserFollowState(State):
     def __init__(self, robot=None, *, next_state=None,
@@ -27,6 +28,7 @@ class UserFollowState(State):
         self.raw_speed = 0.0
         self.speed = 0.0
         self.diagnostics = None
+        self._last_debug = -float("inf")
         self._stable_count = 0
         self._completed = False
 
@@ -71,6 +73,7 @@ class UserFollowState(State):
         if self.target is None:
             self._stable_count = 0
             self._reset(keep_tracking=True)
+            self._log_status(f"No legs detected ({self.diagnostics.get('reason', 'unknown')}) — stopped.")
             return
 
         self.r = self.manhattan_distance(*self.target)
@@ -83,6 +86,10 @@ class UserFollowState(State):
             self.speed = 0.0
             self.robot.stop()
             self._stable_count += 1
+            self._log_status(
+                f"Distance: {self.r_smooth:.2f} m (target {self.measurements.person_distance_m:.2f} m) — "
+                f"holding ({self._stable_count}/{self.stable_cycles})."
+            )
             if self._stable_count >= self.stable_cycles:
                 print(f"{self.get_name()} Target distance reached "
                       f"({self.r_smooth:.2f} m; target {self.measurements.person_distance_m:.2f} m).", flush=True)
@@ -98,10 +105,23 @@ class UserFollowState(State):
 
         if self.speed > 0:
             self.robot.forward(self.speed)
+            action = f"forward ({self.speed:+.2f} m/s)"
         elif self.speed < 0:
             self.robot.backward(-self.speed)
+            action = f"backward ({self.speed:+.2f} m/s)"
         else:
             self.robot.stop()
+            action = "stopped"
+        mode = " [dry-run]" if getattr(self.robot, "dry_run", False) else ""
+        self._log_status(
+            f"Distance: {self.r_smooth:.2f} m (target {self.measurements.person_distance_m:.2f} m) — {action}{mode}."
+        )
+
+    def _log_status(self, message):
+        now = getattr(self.robot, "t", 0.0)
+        if now - self._last_debug >= LOG_INTERVAL:
+            self._last_debug = now
+            print(f"{self.get_name()} {message}", flush=True)
 
     def exit(self):
         self._reset()

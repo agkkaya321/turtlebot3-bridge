@@ -44,6 +44,7 @@ class LegReferenceCaptureState(State):
             self.calibration.leg_centers = None
             self.calibration.leg_position_m = None
             self.calibration.distance_m = None
+            self.calibration.step_index = 1
 
     def loop(self):
         if self.robot is not None:
@@ -86,6 +87,7 @@ class LegReferenceCaptureState(State):
             self.calibration.leg_centers = list(feet)
             self.calibration.leg_position_m = target
             self.calibration.distance_m = distance
+            self.calibration.step_index = 1
 
         if hasattr(self.robot, "record_calibration_scene"):
             self.robot.record_calibration_scene(axes, target, list(feet))

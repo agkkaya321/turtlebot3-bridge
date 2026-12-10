@@ -420,11 +420,97 @@ function drawOdom(o) {
 $("#clearPath").onclick = () => { path.length = 0; drawOdom(sensor("odom")); };
 
 /* ---------- LiDAR ---------- */
+const LASER_GEOMETRY = {
+  heightM: 0.315,        // Measurements.laser_height_m
+  leftOfLidarM: 0.020,   // Measurements.laser_left_of_lidar_m
+  homeA: 8,              // Fallback if ESP init is unavailable
+  homeB: 140,
+  aDown: 1,              // A increases downward
+  bFootLeft: -1,         // B decreases toward person's left (robot's right)
+  zoneRadiusM: 0.08,     // Default target zone radius for visual reference
+};
+
+function computeLaserRaycast(state) {
+  if (!state || !state.connecte || !state.a || !state.b) return null;
+  const a = Number(state.a.p), b = Number(state.b.p);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const homeA = Array.isArray(state.init) && Number.isFinite(Number(state.init[0])) ? Number(state.init[0]) : LASER_GEOMETRY.homeA;
+  const homeB = Array.isArray(state.init) && Number.isFinite(Number(state.init[1])) ? Number(state.init[1]) : LASER_GEOMETRY.homeB;
+  const pitchDeg = -(a - homeA) / LASER_GEOMETRY.aDown;
+  const yawDeg = -(b - homeB) / LASER_GEOMETRY.bFootLeft;
+  const pitch = pitchDeg * Math.PI / 180;
+  const yaw = yawDeg * Math.PI / 180;
+  if (!(pitch < 0 && pitch > -Math.PI / 2)) {
+    return { a, b, pitchDeg, yawDeg, hitsFloor: false };
+  }
+  const distance = LASER_GEOMETRY.heightM / Math.tan(-pitch);
+  const x = distance * Math.cos(yaw);
+  const y = LASER_GEOMETRY.leftOfLidarM + distance * Math.sin(yaw);
+  return { a, b, pitchDeg, yawDeg, yaw, hitsFloor: true, x, y, range: Math.hypot(x, y) };
+}
+
+function drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray) {
+  if (!ray || !ray.hitsFloor) return;
+  const ox = cxs - LASER_GEOMETRY.leftOfLidarM * scale;
+  const oy = cys;
+  const tx = cxs - ray.y * scale;
+  const ty = cys - ray.x * scale;
+
+  ctx.save();
+  if (ray.range <= maxRange) {
+    // Dashed beam line from emitter to floor impact.
+    ctx.strokeStyle = "rgba(255, 70, 90, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+
+    // 8 cm reference zone ring around the impact point.
+    ctx.strokeStyle = "rgba(255, 70, 90, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(tx, ty, Math.max(6, LASER_GEOMETRY.zoneRadiusM * scale), 0, 2 * Math.PI);
+    ctx.stroke();
+
+    // Crosshair + bright impact dot.
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#ff3b5c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(tx - 7, ty); ctx.lineTo(tx + 7, ty);
+    ctx.moveTo(tx, ty - 7); ctx.lineTo(tx, ty + 7);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ff3b5c";
+    ctx.beginPath();
+    ctx.arc(tx, ty, 3.5, 0, 2 * Math.PI);
+    ctx.fill();
+  } else {
+    // Impact is beyond the displayed range: draw direction ray to the outer circle.
+    const dx = tx - ox, dy = ty - oy, len = Math.hypot(dx, dy);
+    if (len > 0) {
+      const edge = maxRange * scale;
+      ctx.strokeStyle = "rgba(255, 70, 90, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(ox + dx / len * edge, oy + dy / len * edge);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawLidar() {
   if ($("#lidarPanel").hidden) return;
   const scan = sensor("scan");
   const { ctx, width, height } = prepareCanvas($("#lidar"));
   const cxs = width / 2, cys = height / 2;
+  const ray = computeLaserRaycast(servo.state);
   if (!scan) {
     $("#lidarInfo").textContent = "Pas de données /scan récentes (LiDAR arrêté ou absent).";
     drawRobot(ctx, cxs, cys, 0, 10);
@@ -453,8 +539,19 @@ function drawLidar() {
     ctx.fillStyle = r < 0.25 ? near : far;
     ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
   });
+  drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray);
   drawRobot(ctx, cxs, cys, 0, 10);
-  $("#lidarInfo").textContent = `${valid.length}/${scan.ranges.length} mesures valides · obstacle devant (±15°) : ${front === null ? "aucun" : fmt(front, 2, " m")}`;
+  let laserText = "";
+  if (ray) {
+    const ab = `A=${ray.a.toFixed(0)}°, B=${ray.b.toFixed(0)}°`;
+    if (ray.hitsFloor) {
+      const scope = ray.range > maxRange ? " (hors portée affichée)" : "";
+      laserText = ` · laser sol : (${ray.x >= 0 ? "+" : ""}${ray.x.toFixed(2)}, ${ray.y >= 0 ? "+" : ""}${ray.y.toFixed(2)}) m [${ab}]${scope}`;
+    } else {
+      laserText = ` · laser : horizontal/haut [${ab}]`;
+    }
+  }
+  $("#lidarInfo").textContent = `${valid.length}/${scan.ranges.length} mesures valides · obstacle devant (±15°) : ${front === null ? "aucun" : fmt(front, 2, " m")}${laserText}`;
 }
 
 /* ---------- Driving ---------- */
@@ -592,7 +689,7 @@ $("#reset").onclick = () => {
 };
 
 /* ---------- Servos (ESP32) ---------- */
-const servo = { editing: { a: false, b: false }, synced: false, sweeping: false, busy: false };
+const servo = { editing: { a: false, b: false }, synced: false, sweeping: false, busy: false, state: null };
 function setServoSlider(name, value) {
   const input = $(name === "a" ? "#servoA" : "#servoB");
   input.value = value;
@@ -600,10 +697,11 @@ function setServoSlider(name, value) {
 }
 function renderServo(state, error) {
   const connected = !error && state && state.connecte;
+  servo.state = connected ? state : null;
   $("#servoDot").className = `dot ${connected ? "ok" : "bad"}`;
   $("#servoLink").textContent = connected ? "ESP connecté" : `ESP non connecté${error ? " : " + error : ""}`;
   $("#servoPort").textContent = connected ? state.port : "—";
-  if (!connected) { fillTable("#servoTable", []); servo.synced = false; return; }
+  if (!connected) { fillTable("#servoTable", []); servo.synced = false; drawLidar(); return; }
   const row = (s) => `demandé ${s.c}° · actuel ${Number(s.p).toFixed(1)}° · ${s.ok ? "ok" : "en mouvement"}`;
   fillTable("#servoTable", [["Servo A", row(state.a)], ["Servo B", row(state.b)],
                             ["Position initiale", `${state.init[0]}° / ${state.init[1]}°`]]);
@@ -612,9 +710,10 @@ function renderServo(state, error) {
     if (!servo.editing[name] && (!servo.synced || !servo.busy)) setServoSlider(name, state[name].c);
   }
   servo.synced = true;
+  drawLidar();
 }
 async function pollServo() {
-  if (activeView !== "pilotage" || document.hidden) return;
+  if ((activeView !== "pilotage" && activeView !== "capteurs") || document.hidden) return;
   try { renderServo(await api("/api/servo")); }
   catch (error) { renderServo(null, error.message); }
 }
@@ -1036,6 +1135,7 @@ function selectView() {
   $("#previousView").disabled = view === views[0];
   $("#nextView").disabled = view === views[views.length - 1];
   drawLidar(); renderOdom();
+  if (!previewMode && (activeView === "pilotage" || activeView === "capteurs")) pollServo();
 }
 window.addEventListener("hashchange", () => { selectView(); $("#workspaceLabel").focus({ preventScroll: true }); window.scrollTo(0, 0); });
 $("#previousView").onclick = () => { const i = views.findIndex(v => v.id === activeView); if (i > 0) location.hash = views[i - 1].id; };

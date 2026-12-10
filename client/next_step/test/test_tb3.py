@@ -193,6 +193,14 @@ class RunTests(unittest.TestCase):
         self.assertEqual(robot.bridge.sent, [])
         self.assertEqual(robot.bridge.stops, 0)
 
+    def test_wait_ready_enables_disabled_motors_automatically(self, *_):
+        robot = make(Forward, ticks=1)
+        enabled = []
+        robot.bridge.ready_answers = ["not ready", "ready"]
+        robot.bridge.motor_power = lambda value: enabled.append(value)
+        robot.run()
+        self.assertEqual(enabled, [True])
+
 
 class CommandTests(unittest.TestCase):
     def setUp(self):

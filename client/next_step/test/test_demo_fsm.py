@@ -5,38 +5,51 @@ import unittest
 from unittest.mock import Mock, patch
 
 from next_step.demo import DemoRobot
-from next_step.finite_state_machine.fsm import LASER_AIMING_LEFT, USER_FOLLOW
+from next_step.finite_state_machine.fsm import LASER_AIMING_LEFT, LASER_AIMING_RIGHT, USER_FOLLOW
 from next_step.finite_state_machine.states.calibration_state import REFERENCE_CAPTURE
-from next_step.laser_aiming.laser_aiming_test import HOME_A, HOME_B, angles_to_servos
 from next_step.laser_aiming.footstep_trial import plan_steps
+from next_step.laser_aiming.laser_aiming_test import HOME_A, HOME_B, angles_to_servos
 from next_step.leg_detection.lidar import FOOTSTEP_HALF_ANGLE_RAD, analyze_scan
 from next_step.measurements import Measurements
 
 
-def pair_scan(x, left_band=(-0.18, -0.08), right_band=(0.02, 0.12)):
-    """Synthetic 360-ray LiDAR scan with two shin-sized clusters in front."""
+def legs_scan(left_xy, right_xy, *, stamp_s=None, half_width=0.05):
+    """Synthetic 360-ray LiDAR scan with two shin-sized clusters at given (x, y) centers."""
     ranges = []
     angle_min = -math.pi
+    legs = (left_xy, right_xy)
     for index in range(360):
         theta = angle_min + math.radians(index)
-        y = x * math.tan(theta)
-        visible = math.cos(theta) > 0 and any(low < y < high for low, high in (left_band, right_band))
-        ranges.append(x / math.cos(theta) if visible else None)
-    return {
+        cos_t = math.cos(theta)
+        best = None
+        if cos_t > 0:
+            for lx, ly in legs:
+                y = lx * math.tan(theta)
+                if abs(y - ly) < half_width:
+                    r = lx / cos_t
+                    if best is None or r < best:
+                        best = r
+        ranges.append(best)
+    scan = {
         "ranges": ranges,
         "angle_min": angle_min,
         "angle_increment": math.radians(1),
         "range_min": 0.12,
         "range_max": 3.5,
     }
+    if stamp_s is not None:
+        sec = int(stamp_s)
+        scan["stamp"] = {"sec": sec, "nanosec": round((stamp_s - sec) * 1_000_000_000)}
+    return scan
 
 
-def make_demo_robot(distance=1.5, *, stable_cycles=3, hold_seconds=3.0):
+def make_demo_robot(distance=1.5, *, stable_cycles=3, step_radius_m=0.08, step_hold_s=0.30):
     robot = DemoRobot(
         measurements=Measurements(person_distance_m=distance),
         distance_tolerance_m=0.08,
         stable_cycles=stable_cycles,
-        hold_seconds=hold_seconds,
+        step_radius_m=step_radius_m,
+        step_hold_s=step_hold_s,
     )
     robot.bridge = Mock(spec=["move_servo", "stop", "velocity", "telemetry"])
     robot.bridge.move_servo.side_effect = lambda a, b, wait=True: {
@@ -57,71 +70,89 @@ def set_telemetry(robot, scan, *, linear_mps=0.0, angular_rad_s=0.0, age_ms=0):
 
 @patch("builtins.print")
 class DemoFsmTests(unittest.TestCase):
-    def test_full_three_state_sequence_via_exit_transitions(self, _):
-        clock = [100.0]
-        robot = make_demo_robot(distance=1.5, stable_cycles=3, hold_seconds=3.0)
+    def test_step_detection_alternates_left_right_left_without_returning_home(self, _):
+        robot = make_demo_robot(distance=1.5, stable_cycles=3, step_radius_m=0.08, step_hold_s=0.30)
         robot.setup()
         self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[USER_FOLLOW])
 
-        # 1. Far from target -> robot moves forward and stays in USER_FOLLOW.
-        set_telemetry(robot, pair_scan(2.0), linear_mps=0.05)
+        # 1. Approach target distance and exit USER_FOLLOW -> REFERENCE_CAPTURE.
+        set_telemetry(robot, legs_scan((2.0, -0.13), (2.0, 0.07), stamp_s=0.1), linear_mps=0.05)
         robot.t = 0.1
         robot.loop()
         self.assertGreater(robot.command[0], 0)
-        self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[USER_FOLLOW])
 
-        # 2. Approach smoothly to target distance -> hold stable for 3 cycles -> exit() transitions to REFERENCE_CAPTURE.
-        set_telemetry(robot, pair_scan(1.7), linear_mps=0.05)
+        set_telemetry(robot, legs_scan((1.7, -0.13), (1.7, 0.07), stamp_s=0.5), linear_mps=0.05)
         robot.t = 0.5
         robot.loop()
-        ref_scan = pair_scan(1.5, left_band=(-0.18, -0.08), right_band=(0.02, 0.12))
+
+        ref_left, ref_right = (1.5, -0.13), (1.5, 0.07)
+        ref_scan = legs_scan(ref_left, ref_right, stamp_s=1.0)
         robot.fsm.states[USER_FOLLOW].distance_measurements.clear()
         set_telemetry(robot, ref_scan, linear_mps=0.02)
         for step in range(3):
-            robot.t = 1.0 + step * 0.1
+            robot.t = 1.0 + step * 0.2
             robot.loop()
-
-        self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[REFERENCE_CAPTURE])
-        self.assertEqual(robot.command, (0.0, 0.0))
-
-        # 3. While still moving, REFERENCE_CAPTURE waits for standstill.
-        robot.loop()
         self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[REFERENCE_CAPTURE])
 
-        # 4. Once stationary, REFERENCE_CAPTURE captures the two legs and exit() enters LASER_AIMING_LEFT.
+        # 2. Stationary capture -> exits REFERENCE_CAPTURE -> LASER_AIMING_LEFT (step 1).
         set_telemetry(robot, ref_scan, linear_mps=0.0, angular_rad_s=0.0)
-        with patch("next_step.finite_state_machine.states.laser_aiming_state.monotonic", side_effect=lambda: clock[0]):
+        robot.t = 2.0
+        robot.loop()
+        left_state = robot.fsm.states[LASER_AIMING_LEFT]
+        right_state = robot.fsm.states[LASER_AIMING_RIGHT]
+        self.assertIs(robot.fsm.get_current_state(), left_state)
+        self.assertEqual(robot.fsm.calibration.step_index, 1)
+
+        expected_scan = analyze_scan(ref_scan, half_angle_rad=FOOTSTEP_HALF_ANGLE_RAD)
+        _, targets = plan_steps(expected_scan, (("left", 1), ("right", 2), ("left", 3)), robot.measurements)
+        step1_ab = angles_to_servos(targets[0][3].yaw_rad, targets[0][3].pitch_rad)
+        step2_ab = angles_to_servos(targets[1][3].yaw_rad, targets[1][3].pitch_rad)
+        step3_ab = angles_to_servos(targets[2][3].yaw_rad, targets[2][3].pitch_rad)
+        self.assertEqual(robot.bridge.move_servo.call_args_list,
+                         [unittest.mock.call(*step1_ab, wait=True)])
+
+        # 3. Clear scan (both feet still back at start), then left foot steps onto Step 1 raycast.
+        step1_impact = left_state.raycast_impact_xy
+        set_telemetry(robot, legs_scan(ref_left, ref_right, stamp_s=2.2))
+        robot.t = 2.2
+        robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), left_state)
+
+        for dt in (2.4, 2.6, 2.8):
+            set_telemetry(robot, legs_scan(step1_impact, ref_right, stamp_s=dt))
+            robot.t = dt
             robot.loop()
+        # After >= 0.30 s occupied (2.4 -> 2.8), transitioned to LASER_AIMING_RIGHT (step 2).
+        self.assertIs(robot.fsm.get_current_state(), right_state)
+        self.assertEqual(robot.fsm.calibration.step_index, 2)
+        self.assertEqual(robot.bridge.move_servo.call_args_list, [
+            unittest.mock.call(*step1_ab, wait=True),
+            unittest.mock.call(*step2_ab, wait=True),
+        ])
 
-            self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[LASER_AIMING_LEFT])
-            self.assertIsNotNone(robot.fsm.calibration.leg_scan)
+        # 4. Right foot steps onto Step 2 raycast -> transitions back to LASER_AIMING_LEFT (step 3).
+        step2_impact = right_state.raycast_impact_xy
+        set_telemetry(robot, legs_scan(step1_impact, ref_right, stamp_s=3.0))
+        robot.t = 3.0
+        robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), right_state)
 
-            # Check servo command matches plan_steps + angles_to_servos for the left foot.
-            expected_scan = analyze_scan(ref_scan, half_angle_rad=FOOTSTEP_HALF_ANGLE_RAD)
-            _, targets = plan_steps(expected_scan, (("left", 1),), robot.measurements)
-            _, _, _, angles = targets[0]
-            expected_a, expected_b = angles_to_servos(angles.yaw_rad, angles.pitch_rad)
-            self.assertEqual(robot.bridge.move_servo.call_args_list,
-                             [unittest.mock.call(expected_a, expected_b, wait=True)])
-
-            # 5. Before 3 s elapsed, laser stays on target and demo does not finish.
-            clock[0] = 102.5
+        for dt in (3.2, 3.4, 3.6):
+            set_telemetry(robot, legs_scan(step1_impact, step2_impact, stamp_s=dt))
+            robot.t = dt
             robot.loop()
-            self.assertFalse(robot._finished)
-            self.assertEqual(robot.bridge.move_servo.call_count, 1)
+        self.assertIs(robot.fsm.get_current_state(), left_state)
+        self.assertEqual(robot.fsm.calibration.step_index, 3)
+        self.assertEqual(robot.bridge.move_servo.call_args_list, [
+            unittest.mock.call(*step1_ab, wait=True),
+            unittest.mock.call(*step2_ab, wait=True),
+            unittest.mock.call(*step3_ab, wait=True),
+        ])
 
-            # 6. After 3 s elapsed, laser returns to home (8, 140) and robot finishes cleanly.
-            clock[0] = 103.0
-            robot.loop()
-            self.assertTrue(robot._finished)
-            self.assertEqual(robot.bridge.move_servo.call_args_list, [
-                unittest.mock.call(expected_a, expected_b, wait=True),
-                unittest.mock.call(HOME_A, HOME_B, wait=True),
-            ])
-
-        # Closing the FSM after completion does not re-send servo commands.
+        # 5. Closing the FSM leaves the laser at its aimed rotation (never returns to home).
         robot.fsm.close()
-        self.assertEqual(robot.bridge.move_servo.call_count, 2)
+        self.assertNotIn(unittest.mock.call(HOME_A, HOME_B, wait=True),
+                         robot.bridge.move_servo.call_args_list)
 
     def test_close_during_follow_or_capture_does_not_advance_state(self, _):
         robot = make_demo_robot()
@@ -130,21 +161,22 @@ class DemoFsmTests(unittest.TestCase):
         self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[USER_FOLLOW])
         robot.bridge.move_servo.assert_not_called()
 
-    def test_close_during_laser_hold_returns_laser_home(self, _):
-        clock = [50.0]
-        robot = make_demo_robot(distance=1.5, stable_cycles=1, hold_seconds=3.0)
+    def test_unreachable_step_finishes_cleanly_leaving_laser_in_place(self, _):
+        robot = make_demo_robot(distance=1.5, stable_cycles=1)
         robot.setup()
-        ref_scan = pair_scan(1.5)
+        ref_scan = legs_scan((1.5, -0.13), (1.5, 0.07), stamp_s=1.0)
         set_telemetry(robot, ref_scan, linear_mps=0.0)
-        with patch("next_step.finite_state_machine.states.laser_aiming_state.monotonic", side_effect=lambda: clock[0]):
-            robot.loop()  # Exits USER_FOLLOW -> REFERENCE_CAPTURE
-            robot.loop()  # Exits REFERENCE_CAPTURE -> LASER_AIMING_LEFT (moves to target)
-            self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[LASER_AIMING_LEFT])
-            self.assertEqual(robot.bridge.move_servo.call_count, 1)
-            robot.fsm.close()  # Interrupt during hold -> returns home.
-        self.assertEqual(robot.bridge.move_servo.call_count, 2)
-        self.assertEqual(robot.bridge.move_servo.call_args_list[-1],
-                         unittest.mock.call(HOME_A, HOME_B, wait=True))
+        robot.t = 1.0
+        robot.loop()  # USER_FOLLOW -> REFERENCE_CAPTURE
+        robot.t = 1.2
+        robot.loop()  # REFERENCE_CAPTURE -> LASER_AIMING_LEFT (step 1)
+        self.assertEqual(robot.bridge.move_servo.call_count, 1)
+
+        # Jump step_index past the robot so the next transition hits an unreachable step.
+        robot.fsm.calibration.step_index = 20
+        robot.fsm.transition(LASER_AIMING_RIGHT)
+        self.assertTrue(robot._finished)
+        self.assertEqual(robot.bridge.move_servo.call_count, 1)
 
 
 if __name__ == "__main__":

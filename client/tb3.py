@@ -30,7 +30,7 @@ WHEEL_SEPARATION = 0.160
 # Default bridge limit (MAX_SPEED_MPS), used until /telemetry provides it.
 DEFAULT_WHEEL_LIMIT = 0.10
 # Network outage tolerated before aborting (s); the robot stops after 500 ms.
-OFFLINE_LIMIT = 2.0
+OFFLINE_LIMIT = 6.0
 
 
 def _interrupt(signum, frame):
@@ -475,11 +475,31 @@ class Robot(abc.ABC):
             pass
         self.log(f"Robot not ready ({reason}): paused, will resume automatically.")
 
+    def _try_enable_motors(self, reason):
+        if not reason or "Motors disabled" not in reason or not hasattr(self.bridge, "motor_power"):
+            return False
+        try:
+            self.bridge.motor_power(True)
+            self.log("Motors disabled — enabled automatically.")
+            return True
+        except (OSError, BridgeError):
+            return False
+
     def _check_resume(self):
         try:
             ready = self.bridge.ready() == "ready"
         except OSError:
             return
+        if not ready:
+            try:
+                reason = self.status().get("reason")
+            except (OSError, BridgeError):
+                return
+            if self._try_enable_motors(reason):
+                try:
+                    ready = self.bridge.ready() == "ready"
+                except OSError:
+                    return
         if ready:
             self._paused = False
             self.log("Robot ready: resuming.")
@@ -498,6 +518,7 @@ class Robot(abc.ABC):
                 raise ConnectionError(
                     f"Bridge unreachable for {OFFLINE_LIMIT:g} s: tunnel closed or Wi-Fi disconnected? "
                     "(./start.sh must be running)") from error
+            time.sleep(0.1)
             return
         if self._offline_since.pop(kind, None) is not None:
             self.log("Bridge reachable again.")
@@ -519,10 +540,20 @@ class Robot(abc.ABC):
             raise ConnectionError(
                 f"Bridge unreachable at {self.bridge.url}: run ./start.sh first.") from error
         last_report = -math.inf
+        last_enable = -math.inf
         while state != "ready":
-            if time.monotonic() - last_report > 5.0:
-                last_report = time.monotonic()
-                print(f"Waiting for the robot: {self.status().get('reason')}")
+            now = time.monotonic()
+            reason = None
+            try:
+                reason = self.status().get("reason")
+            except (OSError, BridgeError):
+                pass
+            if reason and "Motors disabled" in reason and now - last_enable > 2.0:
+                last_enable = now
+                self._try_enable_motors(reason)
+            elif now - last_report > 5.0:
+                last_report = now
+                print(f"Waiting for the robot: {reason}")
             time.sleep(0.5)
             state = self.bridge.ready()
 

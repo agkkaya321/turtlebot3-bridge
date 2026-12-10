@@ -171,6 +171,14 @@ open_tunnel() {
     else
         ok "Bridge : $status"
         case "$status" in
+            *'"Motors disabled'* )
+                if curl -sf --max-time 3 -X POST -H 'Content-Type: application/json' \
+                        -d '{"enabled": true}' "http://127.0.0.1:$TUNNEL/motor_power" >/dev/null; then
+                    ok "Motors enabled automatically."
+                else
+                    warn "Automatic motor enable failed; use Système -> Activer in the UI."
+                fi
+                ;;
             *'"not ready"'*) warn "Robot not ready: normal during roughly 30 s of bringup calibration; the reason is displayed in the UI." ;;
         esac
     fi

@@ -53,7 +53,7 @@ def axes_for_pair(scan_result) -> AxisFrame | None:
 REFERENCE_AXES = AxisFrame.from_horizontal_direction(0.999, -0.047)
 
 
-def capture_pair(bridge, timeout=10.0):
+def capture_pair(bridge, timeout=10.0, *, half_angle_rad=None):
     """Return one analyzed scan containing a fresh, unambiguous pair."""
     deadline = time.monotonic() + timeout
     last_reason = None
@@ -68,7 +68,7 @@ def capture_pair(bridge, timeout=10.0):
                 last_reason = "timeout"
             time.sleep(0.2)
             continue
-        result = analyze_scan(scan)
+        result = analyze_scan(scan, half_angle_rad=half_angle_rad)
         selected = result["selected_clusters"]
         if len(selected) == 2:
             return result

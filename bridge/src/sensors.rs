@@ -98,6 +98,7 @@ pub fn scan(message: &LaserScan) -> Value {
         })
         .collect();
     json!({
+        "stamp": {"sec": message.header.stamp.sec, "nanosec": message.header.stamp.nanosec},
         "angle_min": num(message.angle_min.into(), 6),
         "angle_increment": num(message.angle_increment.into(), 6),
         "range_min": num(low.into(), 3),
@@ -113,10 +114,13 @@ mod tests {
     #[test]
     fn invalid_lidar_ranges_become_null() {
         let mut message = LaserScan::default();
+        message.header.stamp.sec = 123;
+        message.header.stamp.nanosec = 987654321;
         message.range_min = 0.12;
         message.range_max = 3.5;
         message.ranges = vec![f32::INFINITY, f32::NAN, 0.05, 1.2345, 9.0];
         let body = scan(&message);
+        assert_eq!(body["stamp"], json!({"sec": 123, "nanosec": 987654321}));
         let ranges = body["ranges"].as_array().unwrap();
         assert!(ranges[0].is_null() && ranges[1].is_null() && ranges[2].is_null());
         assert_eq!(ranges[3], json!(1.235));

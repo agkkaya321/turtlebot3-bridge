@@ -80,7 +80,7 @@ class MeasurementsTests(unittest.TestCase):
                         self.assertLessEqual(angles.yaw_rad, limits.yaw_rad[1])
 
     def test_invalid_dimensions_and_targets_are_rejected(self):
-        for kwargs in ({"laser_height_m": 0}, {"person_distance_m": -1},
+        for kwargs in ({"laser_height_m": 0}, {"person_distance_m": -1}, {"shin_to_foot_m": -0.01},
                        {"robot_height_m": math.nan}, {"person_height_m": math.inf},
                        {"foot_spacing_m": (0.5, 0.25)}, {"step_length_m": (0.2,)},
                        {"step_length_m": (0.2, 2.275)}, {"foot_spacing_m": (0, 0.5)},
@@ -100,7 +100,7 @@ class MeasurementsTests(unittest.TestCase):
             state = state_type(SimpleNamespace(measurements=config), calibration)
             yaw, pitch = state.compute_next_step_angle()
             ground_range = config.laser_height_m / math.tan(-pitch)
-            self.assertAlmostEqual(ground_range * math.cos(yaw), 1.65 - 0.25)
+            self.assertAlmostEqual(ground_range * math.cos(yaw), 1.65 - config.shin_to_foot_m - 0.25)
             self.assertAlmostEqual(ground_range * math.sin(yaw), direction * 0.125)
             with patch("builtins.print") as output:
                 state.enter()

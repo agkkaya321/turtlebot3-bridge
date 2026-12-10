@@ -24,13 +24,15 @@ class LaserSequenceTests(unittest.TestCase):
 
     def test_holds_start_after_arrival_and_home_separates_targets(self):
         laser.run(self.bridge)
-        self.assertEqual(self.events, [(8, 140), (17, 144), 5, (8, 140), 5, (17, 136), 5, (8, 140)])
+        hold = laser.HOLD_SECONDS
+        self.assertEqual(self.events, [(8, 140), (17, 136), hold, (8, 140), hold, (17, 144), hold, (8, 140)])
 
     def test_successive_steps_advance_after_each_home(self):
         successive.run(self.bridge)
+        hold = laser.HOLD_SECONDS
         self.assertEqual(self.events, [
-            (8, 140), (17, 144), 5, (8, 140), 5, (18, 136), 5,
-            (8, 140), 5, (20, 145), 5, (8, 140),
+            (8, 140), (17, 136), hold, (8, 140), hold, (18, 144), hold,
+            (8, 140), hold, (20, 135), hold, (8, 140),
         ])
 
     def test_unreachable_third_target_prevents_starting_the_sequence(self):
@@ -48,10 +50,10 @@ class LaserSequenceTests(unittest.TestCase):
         self.bridge.move_servo.side_effect = wrong_home
         with self.assertRaisesRegex(RuntimeError, "did not confirm"):
             laser.run(self.bridge)
-        self.assertEqual(self.events, [(8, 140), (17, 144), 5, (8, 140), (8, 140)])
+        self.assertEqual(self.events, [(8, 140), (17, 136), laser.HOLD_SECONDS, (8, 140), (8, 140)])
 
     def test_interrupt_during_left_hold_returns_home(self):
         self.sleep.side_effect = KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):
             laser.run(self.bridge)
-        self.assertEqual(self.events, [(8, 140), (17, 144), (8, 140)])
+        self.assertEqual(self.events, [(8, 140), (17, 136), (8, 140)])

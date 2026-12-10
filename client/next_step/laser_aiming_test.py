@@ -21,13 +21,11 @@ from robot import BridgeClient
 
 HOME_A, HOME_B = 8, 140  # ESP tilt and pan at geometric (0, 0).
 A_DOWN = 1       # Assumed servo direction for downward pitch.
-B_FOOT_LEFT = 1  # Assumed servo direction toward the person's left foot.
-HOLD_SECONDS = 5
-
+B_FOOT_LEFT = -1  # Servo direction toward the person's left foot (B decreases).
+HOLD_SECONDS = 3
 
 def servo_target(state):
     return angles_to_servos(*state.compute_next_step_angle())
-
 
 def angles_to_servos(yaw, pitch):
     a = HOME_A - A_DOWN * round(math.degrees(pitch))
@@ -36,27 +34,30 @@ def angles_to_servos(yaw, pitch):
         raise ValueError(f"Unreachable servo target A={a}, B={b}. Check the mount and axis directions.")
     return a, b
 
-
 def move(bridge, label, a, b):
     print(f"{label}: A={a} deg, B={b} deg", flush=True)
     if bridge is None:
         return
+
     status = bridge.move_servo(a=a, b=b, wait=True)
+
     for axis, target in (("a", a), ("b", b)):
         feedback = status[axis]
         if not (feedback["ok"] and feedback["c"] == target and abs(feedback["p"] - target) <= 0.5):
             raise RuntimeError(f"Servo {axis.upper()} did not confirm {target} deg: {feedback}")
 
-
 def run_targets(bridge, targets):
     """Hold each target and the intervening home position after confirmed arrival."""
     home = (HOME_A, HOME_B)
     sequence = []
+
     for label, target in targets:
         if sequence:
             sequence.append(("Home", home))
         sequence.append((label, target))
+
     move(bridge, "Initial home", *home)
+
     try:
         for label, target in sequence:
             move(bridge, label, *target)
@@ -66,11 +67,9 @@ def run_targets(bridge, targets):
     finally:
         move(bridge, "Final home", *home)
 
-
 def run(bridge):
     run_targets(bridge, [("Left foot", servo_target(LaserAimingLeftState())),
                          ("Right foot", servo_target(LaserAimingRightState()))])
-
 
 def run_cli(scenario, description):
     parser = argparse.ArgumentParser(description=description)

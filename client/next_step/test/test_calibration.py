@@ -68,8 +68,9 @@ class CalibrationTests(unittest.TestCase):
         self.assertAlmostEqual(transforms["user"].position.z, 1.0)
         self.assertEqual(transforms["user"].rotation, Vector3(0, 270, 0))
         left = axes.project(Vector3(1.433, -.170, 0))
-        self.assertEqual(transforms["left_foot"].position, Vector3(1 + left.x, 0, 1 + left.z))
-        self.assertEqual(transforms["left_step_target"].position, Vector3(1 + left.x - .25, 0, 1 + left.z))
+        foot_x = 1 + left.x - self.robot.measurements.shin_to_foot_m
+        self.assertEqual(transforms["left_foot"].position, Vector3(foot_x, 0, 1 + left.z))
+        self.assertEqual(transforms["left_step_target"].position, Vector3(foot_x - .25, 0, 1 + left.z))
         laser = transforms["laser_home"]
         self.assertEqual(laser.rotation, transforms["camera"].rotation)
         self.assertAlmostEqual(laser.position.x, 1 + .02 * axes.x.y)

@@ -7,7 +7,7 @@ import webbrowser
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from next_step.finite_state_machine.fsm import FiniteStateMachine
-from next_step.finite_state_machine.states.calibration_state import POSTURE_CHECKING, REPOSITIONING, LaserZeroingState
+from next_step.finite_state_machine.states.calibration_state import POSTURE_CHECKING, REPOSITIONING
 from next_step.measurements import Measurements
 from next_step.transform import Transform, Vector3
 from next_step.axis import AxisFrame
@@ -51,8 +51,8 @@ class Main(Robot):
         # The anatomical left leg is on the scene's +Z side when facing -X.
         feet = [axes.project(Vector3(*center, 0.0)) for center in leg_centers]
         left = max(feet, key=lambda foot: foot.z)
-        left_foot = Vector3(origin.x + left.x, origin.y, origin.z + left.z)
-        step_target = Vector3(left_foot.x - 0.25, left_foot.y, left_foot.z)
+        left_foot = Vector3(origin.x + left.x - self.measurements.shin_to_foot_m, origin.y, origin.z + left.z)
+        step_target = Vector3(left_foot.x - self.measurements.step_length_m[0], left_foot.y, left_foot.z)
         mount = axes.project(Vector3(0.0, self.measurements.laser_left_of_lidar_m,
                                      self.measurements.laser_above_lidar_m))
         laser_position = Vector3(origin.x + mount.x, self.measurements.lidar_height_m + mount.y,
@@ -68,8 +68,9 @@ class Main(Robot):
         }
 
     def setup(self):
-        self.fsm = FiniteStateMachine(self)
-        self.fsm.transition(self.initial_state)
+        self.fsm = FiniteStateMachine(self, posture_only=self._camera_only)
+        if not self._camera_only:
+            self.fsm.transition(self.initial_state)
 
     def loop(self):
         self.fsm.loop()
@@ -105,25 +106,21 @@ class Main(Robot):
 
 
 if __name__ == "__main__":
-    """
-    """
     if getattr(sys, "frozen", False):
         project_root = Path(sys.executable).resolve().parents[2]  # build/nextstep/nextstep
     else:
         project_root = Path(__file__).resolve().parents[2]  # client/next_step/main.py
+
     ui_url_file = project_root / ".local" / "ui-url"
     ui_url = ui_url_file.read_text(encoding="utf-8").strip() if ui_url_file.is_file() else "http://127.0.0.1:8080"
     parsed_ui = urlparse(ui_url)
+
     if parsed_ui.hostname in ("127.0.0.1", "localhost"):
         webbrowser.open(f"{ui_url}/#pilotage", new=0)
 
 
     robot = Main(ui_url=ui_url)
-    fsm = FiniteStateMachine(robot)
-    robot.fsm = fsm
-    robot.fsm.transition(1)
 
     # Choose one test: comment out the other call.
-    robot.camera_test(calibration=True)  # Use calibration=True for the guided calibration sequence.
+    robot.camera_test()
     # robot.user_follow_test()  # Motors are enabled; use Main(dry_run=True) to disable them.
-    # FSM : USER_FOLLOW -> CALIBRATION

@@ -18,7 +18,7 @@ class LaserAimingState(State):
     def initial_distance_m(self):
         if self.calibration is not None and self.calibration.leg_position_m is not None:
             forward, _ = self.calibration.leg_position_m
-            return forward
+            return forward - self.measurements.shin_to_foot_m
         return self.measurements.person_distance_m
 
     @property

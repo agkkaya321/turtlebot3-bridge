@@ -7,6 +7,7 @@ This size-based heuristic cannot identify a person.
 import math
 
 ROI_MAX_DISTANCE = 3.0  # Meters from the LiDAR, exclusive upper bound.
+FOOTSTEP_HALF_ANGLE_RAD = math.radians(20)
 # Heuristic settings to tune on the robot, not identity criteria.
 PAIR_MIN_SEPARATION = 0.10
 PAIR_MAX_SEPARATION = 0.65
@@ -130,10 +131,17 @@ def select_target(clusters, previous_target=None):
     return {**result, **ranked[0], "reason": "target_detected", "selection": mode}
 
 
-def analyze_scan(scan, previous_target=None):
+def analyze_scan(scan, previous_target=None, *, half_angle_rad=None):
     """Extract the target and diagnostics in a single clustering pass."""
+    if half_angle_rad is not None and not 0 < half_angle_rad <= math.pi / 2:
+        raise ValueError("Forward sector half-angle must be in (0, 90] degrees.")
     clusters = []
     for cluster in extract_clusters(scan):
+        # Filter after grouping: a wall crossing a boundary must not become a leg-sized fragment.
+        if half_angle_rad is not None and any(
+            abs(math.atan2(y, x)) > half_angle_rad + 1e-12 for x, y in cluster
+        ):
+            continue
         width = cluster_width(cluster)
         clusters.append({
             "points": len(cluster),

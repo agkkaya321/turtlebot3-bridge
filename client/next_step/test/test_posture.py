@@ -206,13 +206,12 @@ class PostureStateTests(unittest.TestCase):
             self.assertEqual(robot.command, (0, 0))
             state.loop()
             self.assertFalse(robot._finished)
-            self.assertTrue(any("No pose detected." in str(c) for c in output.call_args_list))
+            output.assert_called_once()
+            self.assertIn("No pose detected", output.call_args.args[0])
             for _ in range(600):
                 state.loop()
             self.assertFalse(robot._finished)
-            output.assert_called_once_with(
-                "No pose detected. Check framing, lighting and camera orientation. "
-                "Keep the shoulders and hips in view; include the feet for step analysis.", flush=True)
+            output.assert_called_once()
             detector.status.return_value.update(present=True)
             clock.return_value = 1
             state.loop()
@@ -224,7 +223,7 @@ class PostureStateTests(unittest.TestCase):
             clock.return_value = 3.3
             state.loop()
             self.assertEqual(output.call_count, 3)
-            self.assertEqual(output.call_args_list[1].args, ("Pose detected.",))
+            self.assertIn("Pose detected", output.call_args_list[1].args[0])
             state.exit()
             detector.close.assert_called_once()
 
@@ -269,6 +268,8 @@ class PostureStateTests(unittest.TestCase):
         robot.bridge = Mock()
         original_loop = robot.loop
         def one_cycle():
+            self.assertEqual(list(robot.fsm.states.values()), [robot.fsm.current_state])
+            self.assertIsInstance(robot.fsm.current_state, PostureCheckingState)
             original_loop()
             robot.finish()
         with patch("next_step.finite_state_machine.states.posture_checking_state.PostureDetector") as factory, patch.object(

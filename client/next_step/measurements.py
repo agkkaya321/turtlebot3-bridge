@@ -8,40 +8,32 @@ between the laser and the robot's origin is corrected here.
 from dataclasses import dataclass
 import math
 
-
 def _finite(value):
     value = float(value)
     if not math.isfinite(value):
         raise ValueError("The value must be finite.")
     return value
 
-
 def cm_to_m(value):
     """Convert a length from centimeters to meters."""
     return _finite(value) / 100.0
-
 
 def mm_to_m(value):
     """Convert a length from millimeters to meters."""
     return _finite(value) / 1000.0
 
-
 def hypothensus(a: float, b: float) -> float:
     """Return the hypotenuse of a right triangle from its two legs."""
     return math.hypot(_finite(a), _finite(b))
 
-
 def m_to_cm(value):
     return _finite(value) * 100.0
-
 
 def degrees_to_radians(value):
     return math.radians(_finite(value))
 
-
 def radians_to_degrees(value):
     return math.degrees(_finite(value))
-
 
 @dataclass(frozen=True)
 class LaserAngles:
@@ -53,6 +45,15 @@ class LaserAngles:
     def to_degrees(self):
         """Return (vertical angle, horizontal angle) in degrees."""
         return radians_to_degrees(self.pitch_rad), radians_to_degrees(self.yaw_rad)
+
+def ground_impact(origin, angles: LaserAngles) -> tuple[float, float]:
+    """Intersect a beam from (forward, left, height) in meters with the floor."""
+    x, y, height = map(_finite, origin)
+    pitch, yaw = _finite(angles.pitch_rad), _finite(angles.yaw_rad)
+    if height <= 0 or not -math.pi / 2 <= pitch < 0:
+        raise ValueError("A floor intersection requires a positive height and a downward beam.")
+    distance = height / math.tan(-pitch)
+    return x + distance * math.cos(yaw), y + distance * math.sin(yaw)
 
 
 @dataclass(frozen=True)
@@ -66,7 +67,6 @@ class LaserAngleLimits:
         """Return (vertical interval, horizontal interval) in degrees."""
         return (tuple(map(radians_to_degrees, self.pitch_rad)),
                 tuple(map(radians_to_degrees, self.yaw_rad)))
-
 
 @dataclass(frozen=True)
 class Measurements:
@@ -87,9 +87,12 @@ class Measurements:
     lidar_height_m: float = 0.214
     camera_height_m: float = 0.33
     laser_left_of_lidar_m: float = 0.020
+    shin_to_foot_m: float = -0.1  # Estimated forward offset toward the robot.
 
     def __post_init__(self):
         object.__setattr__(self, "laser_left_of_lidar_m", _finite(self.laser_left_of_lidar_m))
+        offset = _finite(self.shin_to_foot_m)
+        object.__setattr__(self, "shin_to_foot_m", offset)
         for name in ("robot_height_m", "robot_with_stage_height_m", "laser_height_m",
                      "person_height_m", "person_distance_m", "lidar_height_m", "camera_height_m"):
             value = _finite(getattr(self, name))

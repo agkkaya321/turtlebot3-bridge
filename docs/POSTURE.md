@@ -45,7 +45,7 @@ if __name__ == "__main__":
 ```
 
 - `camera_test()` starts the camera and MediaPipe through `posture_checking`
-  (state 2). It disables motor commands for the duration of the test, skips
+  (state 2), the only state in this test. It disables motor commands for the duration of the test, skips
   motor readiness and unrelated telemetry requests, and displays analysis in
   the UI's main camera view. It still reads the real camera through the bridge.
   This is the default selection; the original dry-run setting is restored on exit.
@@ -124,8 +124,8 @@ separation of 0.101 m. Projecting the leg reference to the emitter height gives 
 `atan2(left, forward)` and a level pitch of 0°. Both horizontal coordinates
 come from the same scan.
 
-For the next step, both aiming states use the same initial forward distance
-to the captured leg midpoint. Without a capture they use the configured
+For the next step, both aiming states subtract the empirical shin-to-foot
+offset from the captured forward distance. Without a capture they use the configured
 person distance. Each state subtracts one step length from that initial
 distance and places its target half the total foot spacing to its side.
 Entry uses the lower ends of the configured ranges (0.25 m step and 0.25 m
@@ -150,27 +150,78 @@ a common horizontal origin. On an empty floor, mark both expected targets
 and record the forward and lateral error of each laser spot. This will
 help determine whether to account for the emitter offset when aiming.
 
-### Preview floor placements from detected legs
+### Test footstep zone occupancy from LiDAR scans
 
 With the HTTP tunnel open and the robot stationary, run either command.
 Set `BRIDGE_URL` to the tunnel URL if the bridge uses a different port.
 
 ```bash
-python3 client/next_step/lidar_footsteps_same_line.py
-python3 client/next_step/lidar_footsteps_successive.py
+python3 client/next_step/lidar_footsteps_same_line.py --radius-cm 8
+python3 client/next_step/lidar_footsteps_successive.py --radius-cm 8
 ```
 
 Each script waits up to 10 seconds for two leg candidates in a scan at most
-0.5 seconds old. It prints the mean (x, y) of each cluster and the midpoint
+0.5 seconds old. Acquisition, occupancy and cluster diagnostics use a sector
+centered on LiDAR forward. The default extends 20 degrees to each side, with
+the existing range limit of less than 3 m. Set `--half-angle-deg` on either
+script to adjust it. A cluster must lie entirely inside the sector, including
+its boundaries. The same-line pre-projection clearance check covers the front
+half-disk. Each script prints the mean (x, y) of each cluster and the midpoint
 of those two means. Each cluster contributes equally regardless of ray count.
 The person is assumed to face the robot. The direction of travel runs from
 that midpoint toward the robot, including for an off-center starting position.
+The operator observed a 25 cm discrepancy. The trial estimates the initial
+foot line by shifting the measured shin midpoint 0.25 m toward the robot along
+this axis. Adjust `Measurements.shin_to_foot_m` to tune this empirical value.
+Advances are measured from this corrected line. For a measured depth of 1.744 m,
+the foot line is at 1.494 m and the first 0.25 m step is at 1.244 m.
 Foot 1 is the person's left. Lateral spacing is the measured separation
 perpendicular to the direction of travel. With the default 0.25 m advance,
 the first scenario places both feet on the 0.25 m line. The second places
-left, right and left at advances of 0.25, 0.50 and 0.75 m. Output is a
-geometric preview from the initial scan. It includes each floor point and
-its yaw and pitch in degrees. Both commands use read-only telemetry.
+left, right and left at advances of 0.25, 0.50 and 0.75 m.
+
+The occupancy and preview modes use read-only telemetry. The trial displays the intended point
+and the predicted spot for every step. The ray starts at the configured emitter
+position (default 0.020 m left of the LiDAR and 0.315 m above the floor) using
+the planned beam angles rounded to whole degrees. The printed offset is the
+distance between these two floor points. Use the predicted spot for the floor
+mark when testing the radius. The axes and targets stay fixed for the trial.
+
+Each step waits for a fresh pair of estimated foot positions outside the circle.
+The same fixed shift converts subsequent shin centers into estimated foot
+positions for occupancy. Diagnostics and projection clearance use raw clusters.
+Either estimated foot inside the circle can confirm occupancy. Distinct ROS scan timestamps
+must span 0.30 s. Leaving the circle, losing the selection, stale readings,
+out-of-order scans or a gap over 0.25 s interrupt the hold. Polling the same
+scan twice adds no time. The terminal reports the nearest center distance,
+radius and hold duration. Compare an on-mark placement, a near miss and a
+brief pass to tune the trial radius. The initial 8 cm is experimental.
+
+The trial needs a bridge build exposing `sensors.scan.data.stamp` in
+`GET /telemetry`. Add `--preview` to print the initial plan and exit,
+including with older bridge versions.
+
+To compare the calculated angles with actual floor spots, place two shin-sized
+reference objects in front of the stationary robot. Run either script with
+`--project` and mark the printed floor coordinates. Each line gives horizontal
+alpha, signed vertical beta and the absolute A/B servo setpoints. All targets
+must fit the 0–180 degree servo travel before motion begins.
+With `lidar_footsteps_successive.py --project`, the initial pair starts the
+left, right, left servo sequence automatically. With the same-line script,
+remove the objects, clear the beam path and type `PROJECT` for a clearance scan.
+Both scripts hold each target for five seconds, return to (8, 140) for five
+seconds between targets, and return home at the end.
+The optical zero and axis directions remain mounting assumptions.
+
+To inspect a projection block, use `--diagnose-clusters` on either footstep
+script. Press Enter once with the person out of the scan area (leave furniture
+in place), then again with the person in position. Each snapshot lists centers
+(x forward, y left), widths and point counts for 5–20 cm candidates. The
+summary compares minimum counts of 4 and 5 on that same scan. IDs apply only
+within one snapshot. The second snapshot includes the distance to the nearest
+room candidate when available. Use `--min-cluster-points N` for a single
+diagnostic threshold. A projection block prints distances to the initial left
+and right centers from the actual blocking scan.
 
 Mechanical calibration uses the fixed home previously stored on the ESP.
 On 2026-12-09 the operator reported that the laser and camera share the

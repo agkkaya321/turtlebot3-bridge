@@ -45,6 +45,10 @@ l'ajouter à `IDL_PACKAGE_FILTER` dans le `Dockerfile`, puis recompiler.
 
 ## API HTTP
 
+`GET /telemetry` exposes the original ROS LiDAR acquisition timestamp in
+`sensors.scan.data.stamp` as integer `sec` and `nanosec` fields. The
+timestamp stays constant across HTTP reads of the same scan.
+
 | Requête | Réponse |
 |---|---|
 | `GET /ready` | Texte `ready` ou `not ready`, HTTP 200 dans les deux cas |

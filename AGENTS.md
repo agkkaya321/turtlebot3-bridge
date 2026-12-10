@@ -45,7 +45,8 @@
   via `Main(measurements=...)`, longueurs en mètres et angles en radians.
   Both laser aiming states use two right triangles for a centered person on
   level ground facing a stationary robot. They use the captured LiDAR forward
-  distance (configured fallback 2.275 m) for both feet. Entry uses a 0.25 m
+  distance minus the empirical `Measurements.shin_to_foot_m` (0.25 m) for
+  both feet. The configured fallback of 2.275 m is used directly. Entry uses a 0.25 m
   step, 0.25 m total foot spacing and 0.315 m emitter height by default.
   The states report beam angles in degrees and expose them in radians.
   These calculations assume a common horizontal origin. Use
@@ -67,7 +68,27 @@
   preview. The cluster means, their midpoint, and their lateral spacing
   determine both plans. Each command prints ground coordinates and beam
   angles from the initial snapshot. The walking direction points from the
-  midpoint toward the robot. These scripts only read bridge telemetry.
+  midpoint toward the robot. Planning and occupancy shift raw shin measurements
+  0.25 m along this fixed direction before computing foot positions. This is
+  an empirical operator adjustment. Both scripts run a read-only occupancy trial at
+  the predicted, whole-degree beam impact. Use `--radius-cm 8` to set the trial
+  radius or `--preview` to exit after planning. A fresh pair must first clear
+  each zone. Either leg can then occupy it for 0.30 s of distinct ROS scan
+  timestamps. Gaps over 0.25 s interrupt confirmation. See `docs/POSTURE.md`.
+- Both LiDAR footstep scripts accept `--project` for a fixed-plan bench test.
+  The initial pair defines the plan. After checking servo travel, the successive
+  script moves the servos immediately. The same-line script waits for operator
+  confirmation and checks a fresh clearance scan. Projection uses five-second
+  holds and ESP home (8, 140) between targets and at the end.
+- Both scripts support read-only `--diagnose-clusters` for an empty-room and
+  occupied-room snapshot. It compares 4- and 5-point thresholds on each scan.
+  Footstep acquisition, occupancy and diagnostics use whole clusters within
+  +/-20 degrees of robot forward by default (`--half-angle-deg`).
+  Same-line pre-projection clearance covers the full front half-disk.
+  The projection block reports each candidate's center, width, count and
+  distances to the initial pair. The operator reported matching floor spots
+  after manually setting A/B to 20/145 and 20/137; the automatic sequence
+  was blocked in that trial.
 - **`build-client.sh`** bundles the macOS client with PyInstaller into
   `build/nextstep/` (Python, OpenCV, MediaPipe and the model included). Keep
   the entire directory to run it; `build/` is ignored by Git. The bridge and
@@ -98,7 +119,7 @@
   on every `Robot` cycle (10 Hz by default). Run it with
   `python3 client/next_step/main.py`, without arguments or a parser.
   At the bottom of the file, keep exactly one call enabled:
-  `robot.camera_test()` (default: camera and MediaPipe via `posture_checking`)
+  `robot.camera_test()` (default: camera and MediaPipe with only the `posture_checking` state)
   or `robot.user_follow_test()` (LiDAR following). Both methods start the loop
   and preserve shutdown handling. `camera_test()` temporarily disables motor
   commands and skips motor readiness and unrelated telemetry polling; the

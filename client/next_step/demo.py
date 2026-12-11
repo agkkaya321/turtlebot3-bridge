@@ -33,6 +33,7 @@ from next_step.finite_state_machine.states.user_follow_state import (
 from next_step.leg_detection.lidar import FOOTSTEP_HALF_ANGLE_RAD
 from next_step.main import Main
 from next_step.measurements import DEFAULT_MEASUREMENTS
+from next_step.session_history import SessionHistory
 
 
 def default_ui_url():
@@ -75,6 +76,7 @@ class DemoRobot(Main):
         self.step_hold_s = step_hold_s
         self.steps_per_cycle = steps_per_cycle
         self.gather_last_step = gather_last_step
+        self.session_history = SessionHistory()
         self._ui_http = build_opener(ProxyHandler({}))
 
     def publish_lidar_overlay(self, payload):
@@ -95,6 +97,7 @@ class DemoRobot(Main):
             pass
 
     def setup(self):
+        self.session_history = SessionHistory()
         self.fsm = FiniteStateMachine(self)
 
         user_follow = self.fsm.states[USER_FOLLOW]
@@ -132,6 +135,7 @@ class DemoRobot(Main):
             super().run()
         finally:
             self.publish_lidar_overlay({"active": False})
+            self.session_history.print_summary()
 
 
 def build_parser():

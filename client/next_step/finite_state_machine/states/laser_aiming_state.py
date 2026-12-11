@@ -55,6 +55,7 @@ class LaserAimingState(State):
         self._detector = None
         self._phase = "idle"
         self._hold_started_at = None
+        self._step_started_at = None
         self._last_log_state = None
         self._last_log_at = -float("inf")
         self._last_overlay_at = -float("inf")
@@ -192,6 +193,7 @@ class LaserAimingState(State):
         super().enter()
         self._phase = "idle"
         self._hold_started_at = None
+        self._step_started_at = None
         self._completed = False
         self._cycle_finished = False
         self._detector = None
@@ -269,6 +271,7 @@ class LaserAimingState(State):
             self._detector.start_target(self.raycast_impact_xy, axis_x=axis_x, axis_z=axis_z)
             self._publish_overlay(live=self._build_live_projection(None))
             self._phase = "waiting_for_step"
+            self._step_started_at = monotonic()
             print(f"{self.get_name()} Raycast impact ({self.raycast_impact_xy[0]:+.3f}, "
                   f"{self.raycast_impact_xy[1]:+.3f}) m — waiting for leg inside ellipse "
                   f"(rx={radius_x_m * 100:.1f} cm, rz={radius_z_m * 100:.1f} cm, {self.step_hold_s:.2f} s).",
@@ -337,6 +340,19 @@ class LaserAimingState(State):
                 completed_step = self.step_number
                 gather_label = ", gather" if self.is_gather_step else ""
                 print(f"{self.get_name()} Step {completed_step} ({self.foot} foot{gather_label}) reached!", flush=True)
+                session_history = getattr(self.robot, "session_history", None) if self.robot is not None else None
+                if session_history is not None:
+                    duration_s = 0.0 if self._step_started_at is None else max(0.0, monotonic() - self._step_started_at)
+                    distance_m = 0.0 if self.is_gather_step else self.measurements.step_length_m[0]
+                    error_m = obs.distance_m if obs.distance_m is not None else 0.0
+                    session_history.record_step(
+                        foot=self.foot,
+                        step_number=completed_step,
+                        gather=self.is_gather_step,
+                        distance_m=distance_m,
+                        error_m=error_m,
+                        duration_s=duration_s,
+                    )
                 if self.calibration is not None:
                     self.calibration.step_index = completed_step + 1
                     if self.next_state is not None:

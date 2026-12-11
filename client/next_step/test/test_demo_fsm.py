@@ -1,7 +1,9 @@
 """End-to-end offline tests for the NextStep FSM demo sequence."""
 
+import io
 import math
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
 from next_step.demo import DemoRobot
@@ -218,6 +220,12 @@ class DemoFsmTests(unittest.TestCase):
         self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[USER_FOLLOW])
         self.assertFalse(robot._finished)
         self.assertFalse(robot.overlays[-1]["active"])  # Cleared while driving in USER_FOLLOW.
+        self.assertEqual(robot.session_history.step_count, 4)
+        self.assertAlmostEqual(robot.session_history.total_distance_m, 0.75)
+        self.assertIsNotNone(robot.session_history.average_error_m)
+        self.assertLess(robot.session_history.average_error_m, 0.05)
+        self.assertIsNotNone(robot.session_history.average_step_time_s)
+        self.assertGreaterEqual(robot.session_history.average_step_time_s, 0.0)
 
         # 7. Robot backs up in USER_FOLLOW, recaptures fresh axes/legs (5 scans),
         #    and Cycle 2 resumes with LEFT (opposite of Step 4 RIGHT)!
@@ -319,6 +327,35 @@ class DemoFsmTests(unittest.TestCase):
             robot.loop()
         self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[LASER_AIMING_LEFT])
         self.assertAlmostEqual(robot.fsm.calibration.leg_position_m[0], 1.50, places=2)
+
+
+class DemoSessionSummaryTests(unittest.TestCase):
+    def test_ctrl_c_interrupt_prints_session_summary(self):
+        robot = make_demo_robot()
+        robot.dry_run = True
+        robot.bridge.telemetry.return_value = {
+            "sensors": {"scan": {"data": legs_scan((1.5, -0.10), (1.5, 0.10), stamp_s=1.0), "age_ms": 0}},
+            "limits": {"wheel_mps": 0.10},
+        }
+
+        def interrupt_on_loop():
+            robot.session_history.record_step(
+                foot="left", step_number=1, gather=False, distance_m=0.25, error_m=0.03, duration_s=1.8
+            )
+            raise KeyboardInterrupt
+
+        robot.loop = interrupt_on_loop
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            robot.run()
+
+        output = buffer.getvalue()
+        self.assertIn("Stop requested (Ctrl+C).", output)
+        self.assertIn("=== Session Summary ===", output)
+        self.assertIn("Steps completed : 1", output)
+        self.assertIn("Distance walked : 0.25 m", output)
+        self.assertIn("Laser accuracy  : 3.0 cm avg offset (min 3.0 cm, max 3.0 cm)", output)
+        self.assertIn("Avg step time   : 1.80 s", output)
 
 
 if __name__ == "__main__":

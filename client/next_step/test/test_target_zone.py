@@ -6,9 +6,10 @@ from unittest.mock import Mock, patch
 
 from next_step.laser_aiming.footstep_trial import run_trial
 from next_step.leg_detection.target_zone import TargetZoneDetector
-from next_step.laser_aiming.lidar_footsteps_same_line import SAME_LINE
-from next_step.laser_aiming.lidar_footsteps_successive import SUCCESSIVE
 from next_step.measurements import LaserAngles, ground_impact
+
+SAME_LINE = (("left", 1), ("right", 1))
+SUCCESSIVE = (("left", 1), ("right", 2), ("left", 3))
 
 
 class TargetZoneTests(unittest.TestCase):
@@ -64,6 +65,20 @@ class TargetZoneTests(unittest.TestCase):
         self.assertAlmostEqual(y, .2)
         with self.assertRaises(ValueError):
             ground_impact(origin, LaserAngles(0, 0))
+
+    def test_oriented_ellipse_is_wider_along_x_than_z(self):
+        detector = TargetZoneDetector(radius_x_m=0.18, radius_z_m=0.10, hold_s=0.50,
+                                      max_gap_s=1.0, require_pair_for_clear=False)
+        detector.start_target((1.10, -0.10), axis_x=(1.0, 0.0), axis_z=(0.0, -1.0))
+        # Clear scan first.
+        self.assertEqual(detector.update(1_000_000_000, [(1.50, -0.10)]).state, "outside")
+        # 15 cm laterally (along Z) is outside rz=10 cm.
+        self.assertEqual(detector.update(1_200_000_000, [(1.10, 0.05)]).state, "outside")
+        # 15 cm along X (shin behind toe) is inside rx=18 cm -> confirms after 0.50 s.
+        self.assertEqual(detector.update(1_400_000_000, [(1.25, -0.10)]).state, "occupied")
+        obs = detector.update(1_900_000_000, [(1.25, -0.10)])
+        self.assertTrue(obs.just_confirmed)
+        self.assertEqual(obs.state, "confirmed")
 
 
 def leg_scan(tick, left_x, right_x):

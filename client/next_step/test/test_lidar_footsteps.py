@@ -8,13 +8,14 @@ import unittest
 from unittest.mock import Mock, patch
 
 from next_step.axis import capture_pair
-from next_step.laser_aiming.footstep_trial import observe_scan, run_trial
+from next_step.laser_aiming.footstep_trial import observe_scan, plan_steps, run_trial
 from next_step.laser_aiming.laser_aiming_test import A_ZERO, HOLD_SECONDS
 from next_step.leg_detection.cluster_diagnostics import diagnose_clusters, read_candidates
 from next_step.leg_detection.lidar import FOOTSTEP_HALF_ANGLE_RAD, analyze_scan
-from next_step.laser_aiming.lidar_footsteps_same_line import SAME_LINE, plan_steps, run
-from next_step.laser_aiming.lidar_footsteps_successive import SUCCESSIVE
 from next_step.measurements import DEFAULT_MEASUREMENTS
+
+SAME_LINE = (("left", 1), ("right", 1))
+SUCCESSIVE = (("left", 1), ("right", 2), ("left", 3))
 
 
 def scan_with_bands(bands):
@@ -38,12 +39,10 @@ class LidarFootstepTests(unittest.TestCase):
         bridge = Mock(spec=["sensor", "move_servo"])
         bridge.move_servo.side_effect = lambda *, a, b, wait: {
             axis: {"c": value, "p": value, "ok": True} for axis, value in (("a", a), ("b", b))}
-        script = Path(__file__).resolve().parents[1] / "laser_aiming" / "lidar_footsteps_successive.py"
-        with patch("sys.argv", [str(script), "--project"]), patch("builtins.print"), \
-                patch("next_step.laser_aiming.footstep_trial.BridgeClient", return_value=bridge), \
+        with patch("builtins.print"), \
                 patch("next_step.laser_aiming.footstep_trial.capture_pair", return_value=result) as capture, \
                 patch("next_step.laser_aiming.laser_aiming_test.time.sleep") as hold, patch("builtins.input") as prompt:
-            runpy.run_path(str(script), run_name="__main__")
+            run_trial(bridge, SUCCESSIVE, project=True, require_clearance=False)
         capture.assert_called_once()
         prompt.assert_not_called()
         bridge.sensor.assert_not_called()
@@ -59,12 +58,10 @@ class LidarFootstepTests(unittest.TestCase):
         bridge = Mock(spec=["sensor", "move_servo"])
         bridge.move_servo.side_effect = lambda *, a, b, wait: {
             axis: {"c": value, "p": value, "ok": True} for axis, value in (("a", a), ("b", b))}
-        script = Path(__file__).resolve().parents[1] / "laser_aiming" / "lidar_footsteps_same_line.py"
-        with patch("sys.argv", [str(script), "--project"]), patch("builtins.print"), \
-                patch("next_step.laser_aiming.footstep_trial.BridgeClient", return_value=bridge), \
+        with patch("builtins.print"), \
                 patch("next_step.laser_aiming.footstep_trial.capture_pair", return_value=result) as capture, \
                 patch("next_step.laser_aiming.laser_aiming_test.time.sleep") as hold, patch("builtins.input") as prompt:
-            runpy.run_path(str(script), run_name="__main__")
+            run_trial(bridge, SAME_LINE, project=True, require_clearance=False)
         capture.assert_called_once()
         prompt.assert_not_called()
         bridge.sensor.assert_not_called()
@@ -207,7 +204,7 @@ class LidarFootstepTests(unittest.TestCase):
         bridge = Mock(spec=["sensor"])
         bridge.sensor.side_effect = [None, single, pair]
         with patch("next_step.axis.time.sleep"), patch("builtins.print"):
-            run(bridge, SUCCESSIVE)
+            run_trial(bridge, SUCCESSIVE, preview=True)
         self.assertEqual(bridge.sensor.call_count, 3)
         bridge.sensor.assert_called_with("scan", max_age=0.5)
 

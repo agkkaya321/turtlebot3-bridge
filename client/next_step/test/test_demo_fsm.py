@@ -42,8 +42,8 @@ def legs_scan(*clusters, stamp_s=None, half_width=0.05):
     return scan
 
 
-def make_demo_robot(distance=1.5, *, stable_cycles=3, step_radius_m=0.10, step_hold_s=0.50,
-                    capture_samples=5, center_heading=True):
+def make_demo_robot(distance=1.5, *, stable_cycles=3, step_radius_x_m=0.18, step_radius_z_m=0.10,
+                    step_hold_s=0.50, capture_samples=5, center_heading=True):
     robot = DemoRobot(
         ui_url=None,
         measurements=Measurements(person_distance_m=distance),
@@ -51,7 +51,8 @@ def make_demo_robot(distance=1.5, *, stable_cycles=3, step_radius_m=0.10, step_h
         stable_cycles=stable_cycles,
         capture_samples=capture_samples,
         center_heading=center_heading,
-        step_radius_m=step_radius_m,
+        step_radius_x_m=step_radius_x_m,
+        step_radius_z_m=step_radius_z_m,
         step_hold_s=step_hold_s,
     )
     robot.bridge = Mock(spec=["move_servo", "stop", "velocity", "telemetry"])
@@ -76,7 +77,8 @@ def set_telemetry(robot, scan, *, linear_mps=0.0, angular_rad_s=0.0, age_ms=0):
 @patch("builtins.print")
 class DemoFsmTests(unittest.TestCase):
     def test_step_detection_alternates_left_right_left_without_returning_home(self, _):
-        robot = make_demo_robot(distance=1.5, stable_cycles=3, step_radius_m=0.10, step_hold_s=0.50)
+        robot = make_demo_robot(distance=1.5, stable_cycles=3, step_radius_x_m=0.18, step_radius_z_m=0.10,
+                                step_hold_s=0.50)
         robot.setup()
         self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[USER_FOLLOW])
 

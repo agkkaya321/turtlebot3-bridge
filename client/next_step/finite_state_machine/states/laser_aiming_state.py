@@ -9,7 +9,9 @@ from ...leg_detection.target_zone import TargetZoneDetector
 from ...measurements import LaserAngles, ground_impact, hypothensus
 
 SCAN_MAX_AGE = 0.5  # Seconds.
-STEP_RADIUS_M = 0.10  # Matches the 10 cm dashed zone on the LiDAR UI.
+STEP_RADIUS_X_M = 0.18  # Semi-axis along walking axis +X (more ergonomic shin-to-toe capture).
+STEP_RADIUS_Z_M = 0.10  # Semi-axis along lateral axis +Z (keeps left/right feet distinct).
+STEP_RADIUS_M = STEP_RADIUS_Z_M
 STEP_HOLD_S = 0.50  # Seconds a leg cluster must remain inside the raycast zone.
 STEP_MAX_GAP_S = 1.0  # Tolerates 5 Hz polling and short Wi-Fi latency spikes.
 LOG_INTERVAL = 1.0  # Seconds between waiting status lines.
@@ -25,7 +27,8 @@ class LaserAimingState(State):
                  after_cycle_state=None, max_steps=None, gather_last_step=False,
                  hold_seconds=None, finish_on_exit=False,
                  wait_for_step=False, return_home_on_exit=None,
-                 step_radius_m=STEP_RADIUS_M, step_hold_s=STEP_HOLD_S,
+                 step_radius_m=STEP_RADIUS_M, step_radius_x_m=STEP_RADIUS_X_M,
+                 step_radius_z_m=None, step_hold_s=STEP_HOLD_S,
                  step_max_gap_s=STEP_MAX_GAP_S, half_angle_rad=FOOTSTEP_HALF_ANGLE_RAD):
         super().__init__(f"laser_aiming_{self.foot}", robot)
         self.calibration = calibration
@@ -38,6 +41,8 @@ class LaserAimingState(State):
         self.wait_for_step = wait_for_step
         self.return_home_on_exit = (not wait_for_step) if return_home_on_exit is None else return_home_on_exit
         self.step_radius_m = step_radius_m
+        self.step_radius_x_m = step_radius_x_m
+        self.step_radius_z_m = step_radius_m if step_radius_z_m is None else step_radius_z_m
         self.step_hold_s = step_hold_s
         self.step_max_gap_s = step_max_gap_s
         self.half_angle_rad = half_angle_rad
@@ -45,6 +50,8 @@ class LaserAimingState(State):
         self.raycast_impact_xy = None
         self.servo_target = None
         self._raycast_yaw_rad = 0.0
+        self._active_radius_x_m = self.step_radius_x_m
+        self._active_radius_z_m = self.step_radius_z_m
         self._detector = None
         self._phase = "idle"
         self._hold_started_at = None
@@ -139,6 +146,7 @@ class LaserAimingState(State):
             "midpoint": [mid[0], mid[1]] if mid is not None else None,
             "legs": {"left": [legs[0][0], legs[0][1]], "right": [legs[1][0], legs[1][1]]} if legs and len(legs) == 2 else None,
             "target": [self.target_floor_xy[0], self.target_floor_xy[1]] if self.target_floor_xy is not None else None,
+            "zone": [self._active_radius_x_m, self._active_radius_z_m],
             "foot": self.foot,
             "step": self.step_number,
             "gather": self.is_gather_step,
@@ -232,24 +240,39 @@ class LaserAimingState(State):
         self._publish_overlay(live=self._build_live_projection(None))
 
         if self.wait_for_step:
-            radius_m = self.step_radius_m
+            axes = getattr(self.calibration, "leg_axes", None) if self.calibration is not None else None
+            axis_x = (axes.x.x, axes.x.y) if axes is not None else (1.0, 0.0)
+            axis_z = (axes.z.x, axes.z.y) if axes is not None else (0.0, -1.0)
+            radius_x_m = self.step_radius_x_m
+            radius_z_m = self.step_radius_z_m
             leg_centers = getattr(self.calibration, "leg_centers", None) if self.calibration is not None else None
             if self.step_number == 1 and leg_centers:
-                start_dist = min(math.dist(self.raycast_impact_xy, leg) for leg in leg_centers)
-                if start_dist <= radius_m:
-                    radius_m = max(0.05, start_dist - 0.015)
-            self._active_radius_m = radius_m
+                for leg in leg_centers:
+                    vx = leg[0] - self.raycast_impact_xy[0]
+                    vy = leg[1] - self.raycast_impact_xy[1]
+                    dx = vx * axis_x[0] + vy * axis_x[1]
+                    dz = vx * axis_z[0] + vy * axis_z[1]
+                    if math.hypot(dx / radius_x_m, dz / radius_z_m) <= 1.0:
+                        if abs(dz) < radius_z_m:
+                            margin = math.sqrt(max(0.0, 1.0 - (dz / radius_z_m) ** 2))
+                            radius_x_m = max(0.05, abs(dx) / max(margin, 1e-6) - 0.015)
+            self._active_radius_x_m = radius_x_m
+            self._active_radius_z_m = radius_z_m
             self._detector = TargetZoneDetector(
-                radius_m=radius_m,
+                radius_m=radius_z_m,
+                radius_x_m=radius_x_m,
+                radius_z_m=radius_z_m,
                 hold_s=self.step_hold_s,
                 max_gap_s=self.step_max_gap_s,
                 require_pair_for_clear=False,
             )
-            self._detector.start_target(self.raycast_impact_xy)
+            self._detector.start_target(self.raycast_impact_xy, axis_x=axis_x, axis_z=axis_z)
+            self._publish_overlay(live=self._build_live_projection(None))
             self._phase = "waiting_for_step"
             print(f"{self.get_name()} Raycast impact ({self.raycast_impact_xy[0]:+.3f}, "
-                  f"{self.raycast_impact_xy[1]:+.3f}) m — waiting for leg within "
-                  f"{radius_m * 100:.1f} cm ({self.step_hold_s:.2f} s).", flush=True)
+                  f"{self.raycast_impact_xy[1]:+.3f}) m — waiting for leg inside ellipse "
+                  f"(rx={radius_x_m * 100:.1f} cm, rz={radius_z_m * 100:.1f} cm, {self.step_hold_s:.2f} s).",
+                  flush=True)
         else:
             self._phase = "holding"
             self._hold_started_at = monotonic()
@@ -286,7 +309,8 @@ class LaserAimingState(State):
             self._last_log_state = obs.state
             self._last_log_at = now
             dist_text = "unknown" if obs.distance_m is None else f"{obs.distance_m * 100:.1f} cm"
-            radius_cm = getattr(self, "_active_radius_m", self.step_radius_m) * 100
+            rx_cm = self._active_radius_x_m * 100
+            rz_cm = self._active_radius_z_m * 100
             axes_text = ""
             live = self._build_live_projection(self._last_nearest_xy)
             if live and "leg_xz" in live and "raycast_xz" in live:
@@ -297,7 +321,7 @@ class LaserAimingState(State):
                              f"ray(X,Z)=({rx:+.3f}, {rz:+.3f}) m "
                              f"dX={dx:+.1f} cm dZ={dz:+.1f} cm")
             print(f"{self.get_name()} Step {self.step_number}: state={obs.state} "
-                  f"distance={dist_text} radius={radius_cm:.1f} cm "
+                  f"distance={dist_text} ellipse=({rx_cm:.1f}x{rz_cm:.1f} cm) "
                   f"occupied={obs.occupied_s:.2f}/{self.step_hold_s:.2f} s{axes_text}", flush=True)
 
     def loop(self):

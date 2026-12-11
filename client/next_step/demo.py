@@ -19,7 +19,11 @@ from next_step.finite_state_machine.fsm import (
     USER_FOLLOW,
 )
 from next_step.finite_state_machine.states.calibration_state import REFERENCE_CAPTURE
-from next_step.finite_state_machine.states.laser_aiming_state import STEP_HOLD_S, STEP_RADIUS_M
+from next_step.finite_state_machine.states.laser_aiming_state import (
+    STEP_HOLD_S,
+    STEP_RADIUS_X_M,
+    STEP_RADIUS_Z_M,
+)
 from next_step.finite_state_machine.states.leg_reference_capture_state import CAPTURE_SAMPLES
 from next_step.finite_state_machine.states.user_follow_state import (
     ANGLE_TOLERANCE_RAD,
@@ -52,7 +56,8 @@ class DemoRobot(Main):
                  stable_cycles=STABLE_CYCLES,
                  half_angle_rad=FOOTSTEP_HALF_ANGLE_RAD,
                  capture_samples=CAPTURE_SAMPLES,
-                 step_radius_m=STEP_RADIUS_M,
+                 step_radius_x_m=STEP_RADIUS_X_M,
+                 step_radius_z_m=STEP_RADIUS_Z_M,
                  step_hold_s=STEP_HOLD_S,
                  steps_per_cycle=3,
                  gather_last_step=True,
@@ -65,7 +70,8 @@ class DemoRobot(Main):
         self.stable_cycles = stable_cycles
         self.half_angle_rad = half_angle_rad
         self.capture_samples = capture_samples
-        self.step_radius_m = step_radius_m
+        self.step_radius_x_m = step_radius_x_m
+        self.step_radius_z_m = step_radius_z_m
         self.step_hold_s = step_hold_s
         self.steps_per_cycle = steps_per_cycle
         self.gather_last_step = gather_last_step
@@ -109,7 +115,8 @@ class DemoRobot(Main):
         for state, opposite in ((aim_left, LASER_AIMING_RIGHT), (aim_right, LASER_AIMING_LEFT)):
             state.wait_for_step = True
             state.return_home_on_exit = False
-            state.step_radius_m = self.step_radius_m
+            state.step_radius_x_m = self.step_radius_x_m
+            state.step_radius_z_m = self.step_radius_z_m
             state.step_hold_s = self.step_hold_s
             state.half_angle_rad = self.half_angle_rad
             state.max_steps = self.steps_per_cycle
@@ -144,8 +151,10 @@ def build_parser():
                         help="LiDAR sector half-angle in degrees for leg reference capture (default: 20).")
     parser.add_argument("--capture-samples", type=int, default=CAPTURE_SAMPLES,
                         help=f"Distinct LiDAR scans averaged during leg reference capture (default: {CAPTURE_SAMPLES}).")
-    parser.add_argument("--step-radius-cm", type=float, default=STEP_RADIUS_M * 100,
-                        help=f"Radius around raycast impact to validate a footstep in cm (default: {STEP_RADIUS_M * 100:g}).")
+    parser.add_argument("--step-radius-x-cm", type=float, default=STEP_RADIUS_X_M * 100,
+                        help=f"Ellipse semi-axis along walking axis X in cm (default: {STEP_RADIUS_X_M * 100:g}).")
+    parser.add_argument("--step-radius-z-cm", type=float, default=STEP_RADIUS_Z_M * 100,
+                        help=f"Ellipse semi-axis along lateral axis Z in cm (default: {STEP_RADIUS_Z_M * 100:g}).")
     parser.add_argument("--step-hold", type=float, default=STEP_HOLD_S,
                         help=f"Seconds a leg cluster must stay inside the raycast zone (default: {STEP_HOLD_S:g}).")
     parser.add_argument("--steps-per-cycle", type=int, default=3,
@@ -166,8 +175,10 @@ def main(argv=None):
         parser.error("--angle-tolerance-deg must be strictly positive.")
     if args.capture_samples < 1:
         parser.error("--capture-samples must be at least 1.")
-    if args.step_radius_cm <= 0:
-        parser.error("--step-radius-cm must be strictly positive.")
+    if args.step_radius_x_cm <= 0:
+        parser.error("--step-radius-x-cm must be strictly positive.")
+    if args.step_radius_z_cm <= 0:
+        parser.error("--step-radius-z-cm must be strictly positive.")
     if args.step_hold <= 0:
         parser.error("--step-hold must be strictly positive.")
     if args.steps_per_cycle < 1:
@@ -186,7 +197,8 @@ def main(argv=None):
         stable_cycles=max(1, round(args.hz)),
         half_angle_rad=math.radians(args.half_angle_deg),
         capture_samples=args.capture_samples,
-        step_radius_m=args.step_radius_cm / 100.0,
+        step_radius_x_m=args.step_radius_x_cm / 100.0,
+        step_radius_z_m=args.step_radius_z_cm / 100.0,
         step_hold_s=args.step_hold,
         steps_per_cycle=args.steps_per_cycle,
         gather_last_step=True,

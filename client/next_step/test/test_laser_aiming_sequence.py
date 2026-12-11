@@ -4,8 +4,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 from next_step.laser_aiming import laser_aiming_test as laser
-from next_step.laser_aiming import laser_aiming_for_successive_footstep as successive
-from next_step.measurements import Measurements
 
 
 class LaserSequenceTests(unittest.TestCase):
@@ -26,19 +24,6 @@ class LaserSequenceTests(unittest.TestCase):
         laser.run(self.bridge)
         hold = laser.HOLD_SECONDS
         self.assertEqual(self.events, [(8, 140), (12, 136), hold, (8, 140), hold, (12, 144), hold, (8, 140)])
-
-    def test_successive_steps_advance_after_each_home(self):
-        successive.run(self.bridge)
-        hold = laser.HOLD_SECONDS
-        self.assertEqual(self.events, [
-            (8, 140), (12, 136), hold, (8, 140), hold, (13, 144), hold,
-            (8, 140), hold, (14, 135), hold, (8, 140),
-        ])
-
-    def test_unreachable_third_target_prevents_starting_the_sequence(self):
-        with self.assertRaisesRegex(ValueError, "in front of the laser"):
-            successive.run(self.bridge, Measurements(person_distance_m=0.75))
-        self.assertEqual(self.events, [])
 
     def test_wrong_home_feedback_prevents_right_aim(self):
         def wrong_home(a, b, wait):

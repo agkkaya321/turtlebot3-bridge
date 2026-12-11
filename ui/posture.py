@@ -147,6 +147,9 @@ class PostureStore:
         target = packet.get("target")
         if target is not None and not valid_xy(target):
             raise ValueError("Invalid planned target.")
+        zone = packet.get("zone")
+        if zone is not None and not (valid_xy(zone) and zone[0] > 0 and zone[1] > 0):
+            raise ValueError("Invalid detection zone radii.")
         live = packet.get("live")
         clean_live = None
         if live is not None:
@@ -165,6 +168,7 @@ class PostureStore:
             "midpoint": midpoint,
             "legs": legs,
             "target": target,
+            "zone": zone,
             "foot": packet.get("foot") if packet.get("foot") in ("left", "right") else None,
             "step": packet.get("step") if type(packet.get("step")) is int else None,
             "gather": bool(packet.get("gather", False)),

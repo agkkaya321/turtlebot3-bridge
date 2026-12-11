@@ -429,7 +429,8 @@ const LASER_GEOMETRY = {
   homeB: 140,              // Fallback if ESP init is unavailable
   aDown: 1,                // A increases downward
   bFootLeft: -1,           // B decreases toward person's left (robot's right)
-  zoneRadiusM: 0.10,       // Default target zone radius for visual reference
+  zoneRadiusXM: 0.18,      // Semi-axis along walking axis +X
+  zoneRadiusZM: 0.10,      // Semi-axis along lateral axis +Z
 };
 
 function computeLaserRaycast(state) {
@@ -450,7 +451,7 @@ function computeLaserRaycast(state) {
   return { a, b, pitchDeg, yawDeg, yaw, hitsFloor: true, x, y, range: Math.hypot(x, y) };
 }
 
-function drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray) {
+function drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray, overlay) {
   if (!ray || !ray.hitsFloor) return;
   const ox = cxs - LASER_GEOMETRY.leftOfLidarM * scale;
   const oy = cys - LASER_GEOMETRY.forwardOfLidarM * scale;
@@ -468,12 +469,16 @@ function drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray) {
     ctx.lineTo(tx, ty);
     ctx.stroke();
 
-    // 8 cm reference zone ring around the impact point.
-    ctx.strokeStyle = "rgba(255, 70, 90, 0.45)";
-    ctx.lineWidth = 1;
+    // Detection ellipse aligned with the walking axis +X (longer along X, narrower along Z).
+    const rxM = overlay && overlay.zone ? overlay.zone[0] : LASER_GEOMETRY.zoneRadiusXM;
+    const rzM = overlay && overlay.zone ? overlay.zone[1] : LASER_GEOMETRY.zoneRadiusZM;
+    const axisX = overlay && overlay.axes && overlay.axes.x ? overlay.axes.x : [1, 0];
+    const angleX = Math.atan2(-axisX[0], -axisX[1]);
+    ctx.strokeStyle = "rgba(255, 70, 90, 0.55)";
+    ctx.lineWidth = 1.25;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.arc(tx, ty, Math.max(6, LASER_GEOMETRY.zoneRadiusM * scale), 0, 2 * Math.PI);
+    ctx.ellipse(tx, ty, Math.max(6, rxM * scale), Math.max(6, rzM * scale), angleX, 0, 2 * Math.PI);
     ctx.stroke();
 
     // Crosshair + bright impact dot.
@@ -647,7 +652,7 @@ function drawLidar() {
     ctx.fillStyle = r < 0.25 ? near : far;
     ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
   });
-  drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray);
+  drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray, lidarOverlay);
   drawRobot(ctx, cxs, cys, 0, 10);
   let laserText = "";
   if (ray) {

@@ -53,7 +53,8 @@ class Main(Robot):
         left = max(feet, key=lambda foot: foot.z)
         left_foot = Vector3(origin.x + left.x - self.measurements.shin_to_foot_m, origin.y, origin.z + left.z)
         step_target = Vector3(left_foot.x - self.measurements.step_length_m[0], left_foot.y, left_foot.z)
-        mount = axes.project(Vector3(0.0, self.measurements.laser_left_of_lidar_m,
+        mount = axes.project(Vector3(self.measurements.laser_forward_of_lidar_m,
+                                     self.measurements.laser_left_of_lidar_m,
                                      self.measurements.laser_above_lidar_m))
         laser_position = Vector3(origin.x + mount.x, self.measurements.lidar_height_m + mount.y,
                                  origin.z + mount.z)

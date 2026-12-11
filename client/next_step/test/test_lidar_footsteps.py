@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from next_step.axis import capture_pair
 from next_step.laser_aiming.footstep_trial import observe_scan, run_trial
-from next_step.laser_aiming.laser_aiming_test import HOLD_SECONDS
+from next_step.laser_aiming.laser_aiming_test import A_ZERO, HOLD_SECONDS
 from next_step.leg_detection.cluster_diagnostics import diagnose_clusters, read_candidates
 from next_step.leg_detection.lidar import FOOTSTEP_HALF_ANGLE_RAD, analyze_scan
 from next_step.laser_aiming.lidar_footsteps_same_line import SAME_LINE, plan_steps, run
@@ -48,7 +48,7 @@ class LidarFootstepTests(unittest.TestCase):
         prompt.assert_not_called()
         bridge.sensor.assert_not_called()
         home = (8, 140)
-        expected = [home, (21, 131), home, (24, 143), home, (28, 127), home]
+        expected = [home, (19, 128), home, (24, 144), home, (32, 121), home]
         self.assertEqual([call.kwargs for call in bridge.move_servo.call_args_list],
                          [dict(a=a, b=b, wait=True) for a, b in expected])
         self.assertEqual([call.args for call in hold.call_args_list], [(HOLD_SECONDS,)] * 5)
@@ -69,7 +69,7 @@ class LidarFootstepTests(unittest.TestCase):
         prompt.assert_not_called()
         bridge.sensor.assert_not_called()
         home = (8, 140)
-        expected = [home, (21, 131), home, (21, 142), home]
+        expected = [home, (19, 128), home, (19, 142), home]
         self.assertEqual([call.kwargs for call in bridge.move_servo.call_args_list],
                          [dict(a=a, b=b, wait=True) for a, b in expected])
         self.assertEqual([call.args for call in hold.call_args_list], [(HOLD_SECONDS,)] * 3)
@@ -144,7 +144,7 @@ class LidarFootstepTests(unittest.TestCase):
                 expected = [(8, 140)]
                 for _, _, _, angles in targets:
                     pitch, yaw = angles.to_degrees()
-                    expected.extend([(8 - round(pitch), 140 + round(yaw)), (8, 140)])
+                    expected.extend([(round(A_ZERO - pitch), 140 + round(yaw)), (8, 140)])
                 self.assertEqual([(c.kwargs["a"], c.kwargs["b"]) for c in bridge.move_servo.call_args_list], expected)
                 self.assertEqual([c.args[0] for c in sleep.call_args_list], [HOLD_SECONDS] * (len(expected) - 2))
                 self.assertEqual(bridge.sensor.call_count, 2)
@@ -158,8 +158,8 @@ class LidarFootstepTests(unittest.TestCase):
             # The recorded setpoints predate the empirical shin-to-foot correction.
             run_trial(bridge, SAME_LINE, project=True, measurements=replace(DEFAULT_MEASUREMENTS, shin_to_foot_m=0))
         text = " ".join(call.args[0] for call in log.call_args_list)
-        self.assertIn("A=29, B=228", text)
-        self.assertIn("A=29, B=220", text)
+        self.assertIn("A=25, B=230", text)
+        self.assertIn("A=25, B=222", text)
         prompt.assert_not_called()
         bridge.move_servo.assert_not_called()
 
@@ -198,8 +198,8 @@ class LidarFootstepTests(unittest.TestCase):
                 fx, fy = expected_feet[0 if foot == "left" else 1]
                 self.assertAlmostEqual(my*x - mx*y, my*fx - mx*fy)
                 ground = DEFAULT_MEASUREMENTS.laser_height_m / math.tan(-angles.pitch_rad)
-                self.assertAlmostEqual(ground * math.cos(angles.yaw_rad), x)
-                self.assertAlmostEqual(ground * math.sin(angles.yaw_rad), y)
+                self.assertAlmostEqual(DEFAULT_MEASUREMENTS.laser_forward_of_lidar_m + ground * math.cos(angles.yaw_rad), x)
+                self.assertAlmostEqual(DEFAULT_MEASUREMENTS.laser_left_of_lidar_m + ground * math.sin(angles.yaw_rad), y)
 
     def test_acquisition_retries_missing_and_single_then_freezes_pair(self):
         single, _ = scan_with_bands((range(5, 10),))

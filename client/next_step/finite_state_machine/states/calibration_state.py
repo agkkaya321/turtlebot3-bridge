@@ -33,10 +33,12 @@ class Calibration:
 
     def __init__(self, robot):
         self.servo_home_reached = None
+
         self.leg_scan = None
         self.leg_axes = None
         self.leg_centers = None
         self.leg_position_m = None
+
         self.step_index = 1
         self.next_laser_state = None
         self.last_waiting = None
@@ -64,8 +66,7 @@ class Calibration:
 
     def start(self):
         if self.detector is None:
-            self.detector = PostureDetector(self.robot.bridge.url, ui_url=self.robot.ui_url,
-                                            model_path=self.robot.pose_model)
+            self.detector = PostureDetector(self.robot.bridge.url, ui_url=self.robot.ui_url, model_path=self.robot.pose_model)
             self.detector.start()
 
     @property

@@ -86,10 +86,12 @@ class Measurements:
     step_length_m: tuple[float, float] = (0.25, 0.50)
     lidar_height_m: float = 0.1875
     camera_height_m: float = 0.33
+    laser_forward_of_lidar_m: float = 0.030
     laser_left_of_lidar_m: float = 0.020
-    shin_to_foot_m: float = -0.1  # Estimated forward offset toward the robot.
+    shin_to_foot_m: float = 0.15  # Estimated forward offset from shin to forefoot toward the robot.
 
     def __post_init__(self):
+        object.__setattr__(self, "laser_forward_of_lidar_m", _finite(self.laser_forward_of_lidar_m))
         object.__setattr__(self, "laser_left_of_lidar_m", _finite(self.laser_left_of_lidar_m))
         offset = _finite(self.shin_to_foot_m)
         object.__setattr__(self, "shin_to_foot_m", offset)
@@ -146,6 +148,11 @@ class Measurements:
     def laser_above_lidar_m(self):
         return self.laser_height_m - self.lidar_height_m
 
+    @property
+    def laser_origin_m(self) -> tuple[float, float, float]:
+        """Emitter position (forward, left, height) in the LiDAR frame."""
+        return (self.laser_forward_of_lidar_m, self.laser_left_of_lidar_m, self.laser_height_m)
+
     def vertical_angle_rad(self, ground_distance_m: float) -> float:
         """Return the downward pitch from horizontal using the laser mounting height."""
         distance = _finite(ground_distance_m)
@@ -166,13 +173,20 @@ class Measurements:
         return self.angles_to_ground_point(longitudinal, lateral)
 
     def angles_to_ground_point(self, longitudinal: float, lateral: float) -> LaserAngles:
-        """Beam angles to a floor point in the robot's (forward, left) frame."""
+        """Beam angles to a floor point relative to the laser emitter (forward, left)."""
         if _finite(longitudinal) <= 0:
             raise ValueError("The ground target must be in front of the laser.")
         ground = self.ground_distance_m(longitudinal, lateral)
         return LaserAngles(
             pitch_rad=self.vertical_angle_rad(ground),
             yaw_rad=math.asin(lateral / ground),
+        )
+
+    def angles_to_lidar_ground_point(self, x_m: float, y_m: float) -> LaserAngles:
+        """Beam angles to a floor point expressed in the LiDAR (forward, left) frame."""
+        return self.angles_to_ground_point(
+            _finite(x_m) - self.laser_forward_of_lidar_m,
+            _finite(y_m) - self.laser_left_of_lidar_m,
         )
 
     def laser_angle_limits(self, foot, *, person_distance_m=None):

@@ -17,16 +17,17 @@ if __package__ in (None, ""):
 from robot import BridgeClient
 
 
-HOME_A, HOME_B = 8, 140  # ESP tilt and pan at geometric (0, 0).
-A_DOWN = 1       # Assumed servo direction for downward pitch.
-B_FOOT_LEFT = -1  # Servo direction toward the person's left foot (B decreases).
+HOME_A, HOME_B = 8, 140  # ESP rest/home position.
+A_ZERO = 3.3             # Calibrated servo A angle for optical horizontal (0 deg pitch).
+A_DOWN = 1               # Assumed servo direction for downward pitch.
+B_FOOT_LEFT = -1         # Servo direction toward the person's left foot (B decreases).
 HOLD_SECONDS = 3
 
 def servo_target(state):
     return angles_to_servos(*state.compute_next_step_angle())
 
 def angles_to_servos(yaw, pitch):
-    a = HOME_A - A_DOWN * round(math.degrees(pitch))
+    a = round(A_ZERO - A_DOWN * math.degrees(pitch))
     b = HOME_B - B_FOOT_LEFT * round(math.degrees(yaw))
     if not (0 <= a <= 180 and 0 <= b <= 180):
         raise ValueError(f"Unreachable servo target A={a}, B={b}. Check the mount and axis directions.")

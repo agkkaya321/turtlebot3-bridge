@@ -17,12 +17,16 @@ STABLE_CYCLES = 5  # Consecutive cycles within tolerance before exiting (1 s at 
 LOG_INTERVAL = 1.0  # Seconds between status lines.
 
 class UserFollowState(State):
-    def __init__(self, robot=None, *, next_state=None,
+    def __init__(self,
+                 robot=None,
+                 *,
+                 next_state=None,
                  distance_tolerance_m=DISTANCE_TOLERANCE_M,
                  angle_tolerance_rad=ANGLE_TOLERANCE_RAD,
                  center_heading=False,
                  angular_gain=ANGULAR_GAIN,
-                 stable_cycles=STABLE_CYCLES):
+                 stable_cycles=STABLE_CYCLES
+                 ):
         super().__init__("user_follow", robot)
         self.distance_measurements = deque(maxlen=SLIDING_WINDOW_SIZE)
         self.bearing_measurements = deque(maxlen=SLIDING_WINDOW_SIZE)
@@ -106,15 +110,17 @@ class UserFollowState(State):
         self.bearing_smooth = self.compute_sliding_window(self.bearing_measurements)
 
         distance_ok = abs(self.r_smooth - self.measurements.person_distance_m) <= self.distance_tolerance_m
-        heading_ok = (not self.center_heading) or (abs(self.bearing_smooth) <= self.angle_tolerance_rad)
+        rotation_ok = (not self.center_heading) or (abs(self.bearing_smooth) <= self.angle_tolerance_rad)
 
-        if self.next_state is not None and distance_ok and heading_ok:
+        if self.next_state is not None and distance_ok and rotation_ok:
             self.raw_speed = 0.0
             self.speed = 0.0
             self.angular_speed = 0.0
             self.robot.stop()
             self._stable_count += 1
+
             heading_text = f", bearing {math.degrees(self.bearing_smooth):+.1f} deg" if self.center_heading else ""
+
             self._log_status(
                 f"Distance: {self.r_smooth:.2f} m (target {self.measurements.person_distance_m:.2f} m{heading_text}) — "
                 f"holding ({self._stable_count}/{self.stable_cycles})."
@@ -128,10 +134,12 @@ class UserFollowState(State):
             return
 
         self._stable_count = 0
+
         limit = self.robot.max_wheel_speed()
 
         self.raw_speed = 0.0 if (self.next_state is not None and distance_ok) else self.adapt_speed()
-        if self.center_heading and not heading_ok:
+
+        if self.center_heading and not rotation_ok:
             max_ang = min(MAX_ANGULAR_RAD_S, self.robot.max_turn_speed())
             self.angular_speed = max(-max_ang, min(max_ang, self.angular_gain * self.bearing_smooth))
         else:
@@ -153,6 +161,7 @@ class UserFollowState(State):
         else:
             self.robot.stop()
             action = "stopped"
+
         mode = " [dry-run]" if getattr(self.robot, "dry_run", False) else ""
         heading_text = f", bearing {math.degrees(self.bearing_smooth):+.1f} deg" if self.center_heading else ""
         self._log_status(

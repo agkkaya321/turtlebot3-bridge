@@ -422,22 +422,22 @@ $("#clearPath").onclick = () => { path.length = 0; drawOdom(sensor("odom")); };
 
 /* ---------- LiDAR ---------- */
 const LASER_GEOMETRY = {
-  heightM: 0.297,        // Measurements.laser_height_m
-  leftOfLidarM: 0.020,   // Measurements.laser_left_of_lidar_m
-  homeA: 8,              // Fallback if ESP init is unavailable
-  homeB: 140,
-  aDown: 1,              // A increases downward
-  bFootLeft: -1,         // B decreases toward person's left (robot's right)
-  zoneRadiusM: 0.10,     // Default target zone radius for visual reference
+  heightM: 0.297,          // Measurements.laser_height_m
+  forwardOfLidarM: 0.030,  // Measurements.laser_forward_of_lidar_m
+  leftOfLidarM: 0.020,     // Measurements.laser_left_of_lidar_m
+  aZero: 3.3,              // Calibrated servo A angle for optical horizontal (0 deg pitch)
+  homeB: 140,              // Fallback if ESP init is unavailable
+  aDown: 1,                // A increases downward
+  bFootLeft: -1,           // B decreases toward person's left (robot's right)
+  zoneRadiusM: 0.10,       // Default target zone radius for visual reference
 };
 
 function computeLaserRaycast(state) {
   if (!state || !state.connecte || !state.a || !state.b) return null;
   const a = Number(state.a.p), b = Number(state.b.p);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  const homeA = Array.isArray(state.init) && Number.isFinite(Number(state.init[0])) ? Number(state.init[0]) : LASER_GEOMETRY.homeA;
   const homeB = Array.isArray(state.init) && Number.isFinite(Number(state.init[1])) ? Number(state.init[1]) : LASER_GEOMETRY.homeB;
-  const pitchDeg = -(a - homeA) / LASER_GEOMETRY.aDown;
+  const pitchDeg = -(a - LASER_GEOMETRY.aZero) / LASER_GEOMETRY.aDown;
   const yawDeg = -(b - homeB) / LASER_GEOMETRY.bFootLeft;
   const pitch = pitchDeg * Math.PI / 180;
   const yaw = yawDeg * Math.PI / 180;
@@ -445,7 +445,7 @@ function computeLaserRaycast(state) {
     return { a, b, pitchDeg, yawDeg, hitsFloor: false };
   }
   const distance = LASER_GEOMETRY.heightM / Math.tan(-pitch);
-  const x = distance * Math.cos(yaw);
+  const x = LASER_GEOMETRY.forwardOfLidarM + distance * Math.cos(yaw);
   const y = LASER_GEOMETRY.leftOfLidarM + distance * Math.sin(yaw);
   return { a, b, pitchDeg, yawDeg, yaw, hitsFloor: true, x, y, range: Math.hypot(x, y) };
 }
@@ -453,7 +453,7 @@ function computeLaserRaycast(state) {
 function drawLaserRaycast(ctx, cxs, cys, scale, maxRange, ray) {
   if (!ray || !ray.hitsFloor) return;
   const ox = cxs - LASER_GEOMETRY.leftOfLidarM * scale;
-  const oy = cys;
+  const oy = cys - LASER_GEOMETRY.forwardOfLidarM * scale;
   const tx = cxs - ray.y * scale;
   const ty = cys - ray.x * scale;
 

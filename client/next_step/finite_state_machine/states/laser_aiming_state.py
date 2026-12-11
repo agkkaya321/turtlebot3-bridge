@@ -115,10 +115,9 @@ class LaserAimingState(State):
         return angles.yaw_rad, angles.pitch_rad
 
     def _servo_raycast_impact(self, a, b):
-        pitch_rad = math.radians(-(a - laser_aiming_test.HOME_A) / laser_aiming_test.A_DOWN)
+        pitch_rad = math.radians(-(a - laser_aiming_test.A_ZERO) / laser_aiming_test.A_DOWN)
         yaw_rad = math.radians(-(b - laser_aiming_test.HOME_B) / laser_aiming_test.B_FOOT_LEFT)
-        origin = (0.0, self.measurements.laser_left_of_lidar_m, self.measurements.laser_height_m)
-        impact = ground_impact(origin, LaserAngles(pitch_rad=pitch_rad, yaw_rad=yaw_rad))
+        impact = ground_impact(self.measurements.laser_origin_m, LaserAngles(pitch_rad=pitch_rad, yaw_rad=yaw_rad))
         return impact, yaw_rad
 
     def _project_xz(self, xy):

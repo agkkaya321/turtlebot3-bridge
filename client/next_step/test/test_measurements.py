@@ -113,6 +113,13 @@ class MeasurementsTests(unittest.TestCase):
         yaw, pitch = state.compute_next_step_angle(0.5, 0.4)
         self.assertAlmostEqual(yaw, math.atan2(-0.2, 2.275 - 0.5))
         self.assertAlmostEqual(pitch, -math.atan2(0.297, math.hypot(1.775, 0.2)))
+        # Round-trip from LiDAR floor coordinates using the shared emitter origin (+3 cm, +2 cm, 29.7 cm).
+        config = Measurements()
+        from next_step.measurements import ground_impact
+        for tx, ty in ((1.30, -0.14), (1.05, 0.06), (0.80, -0.10)):
+            ix, iy = ground_impact(config.laser_origin_m, config.angles_to_lidar_ground_point(tx, ty))
+            self.assertAlmostEqual(ix, tx)
+            self.assertAlmostEqual(iy, ty)
         state = LaserAimingLeftState(calibration=SimpleNamespace(leg_position_m=(0.15, 0)))
         with self.assertRaises(ValueError):
             state.compute_next_step_angle()

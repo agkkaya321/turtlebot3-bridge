@@ -53,7 +53,7 @@ def plan_steps(scan_result, sequence, measurements=DEFAULT_MEASUREMENTS, *, use_
         x = (foot_depth - advance) * axes.x.x + lateral * axes.z.x
         y = (foot_depth - advance) * axes.x.y + lateral * axes.z.y
 
-        angles = measurements.angles_to_ground_point(x, y)
+        angles = measurements.angles_to_lidar_ground_point(x, y)
 
         targets.append((foot, x, y, angles))
     return feet, targets
@@ -122,7 +122,7 @@ def run_trial(bridge, sequence, *, radius_m=0.08, measurements=DEFAULT_MEASUREME
     print(f"Initial midpoint: ({x:+.3f}, {y:+.3f}) m | "
           f"shin {distance:.3f} m -> foot {distance - measurements.shin_to_foot_m:.3f} m")
 
-    origin = (0.0, measurements.laser_left_of_lidar_m, measurements.laser_height_m)
+    origin = measurements.laser_origin_m
     impacts = []
     commands = []
 

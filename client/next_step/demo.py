@@ -44,7 +44,9 @@ def default_ui_url():
 class DemoRobot(Main):
     """Run the NextStep FSM cycle: user_follow -> capture -> N advancing + 1 gather step -> repeat."""
 
-    def __init__(self, *args, distance_tolerance_m=DISTANCE_TOLERANCE_M,
+    def __init__(self,
+                 *args,
+                 distance_tolerance_m=DISTANCE_TOLERANCE_M,
                  angle_tolerance_rad=ANGLE_TOLERANCE_RAD,
                  center_heading=True,
                  stable_cycles=STABLE_CYCLES,
@@ -53,8 +55,10 @@ class DemoRobot(Main):
                  step_radius_m=STEP_RADIUS_M,
                  step_hold_s=STEP_HOLD_S,
                  steps_per_cycle=3,
-                 gather_last_step=True, **kwargs):
+                 gather_last_step=True,
+                 **kwargs):
         super().__init__(*args, initial_state=USER_FOLLOW, **kwargs)
+
         self.distance_tolerance_m = distance_tolerance_m
         self.angle_tolerance_rad = angle_tolerance_rad
         self.center_heading = center_heading
@@ -87,20 +91,21 @@ class DemoRobot(Main):
     def setup(self):
         self.fsm = FiniteStateMachine(self)
 
-        follow = self.fsm.states[USER_FOLLOW]
-        follow.distance_tolerance_m = self.distance_tolerance_m
-        follow.angle_tolerance_rad = self.angle_tolerance_rad
-        follow.center_heading = self.center_heading
-        follow.stable_cycles = self.stable_cycles
-        follow.next_state = REFERENCE_CAPTURE
+        user_follow = self.fsm.states[USER_FOLLOW]
+        user_follow.distance_tolerance_m = self.distance_tolerance_m
+        user_follow.angle_tolerance_rad = self.angle_tolerance_rad
+        user_follow.center_heading = self.center_heading
+        user_follow.stable_cycles = self.stable_cycles
+        user_follow.next_state = REFERENCE_CAPTURE # Next state after user follow is reference state
 
-        capture = self.fsm.states[REFERENCE_CAPTURE]
-        capture.half_angle_rad = self.half_angle_rad
-        capture.sample_count = self.capture_samples
-        capture.next_state = LASER_AIMING_LEFT
+        ref_capture = self.fsm.states[REFERENCE_CAPTURE]
+        ref_capture.half_angle_rad = self.half_angle_rad
+        ref_capture.sample_count = self.capture_samples
+        ref_capture.next_state = LASER_AIMING_LEFT # Next state after reference capture is defined here
 
         aim_left = self.fsm.states[LASER_AIMING_LEFT]
         aim_right = self.fsm.states[LASER_AIMING_RIGHT]
+
         for state, opposite in ((aim_left, LASER_AIMING_RIGHT), (aim_right, LASER_AIMING_LEFT)):
             state.wait_for_step = True
             state.return_home_on_exit = False
@@ -113,7 +118,7 @@ class DemoRobot(Main):
             state.after_cycle_state = USER_FOLLOW
             state.finish_on_exit = True
 
-        self.fsm.transition(USER_FOLLOW)
+        self.fsm.transition(USER_FOLLOW) # Directly transition to user follow at the beginning
 
     def run(self):
         try:

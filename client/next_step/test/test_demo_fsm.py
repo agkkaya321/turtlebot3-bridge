@@ -2,11 +2,14 @@
 
 import io
 import math
+from pathlib import Path
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
 from next_step.demo import DemoRobot
+from next_step.session.storage import load_live_session, load_sessions
 from next_step.finite_state_machine.fsm import LASER_AIMING_LEFT, LASER_AIMING_RIGHT, USER_FOLLOW
 from next_step.finite_state_machine.states.calibration_state import REFERENCE_CAPTURE
 from next_step.laser_aiming.footstep_trial import plan_steps
@@ -45,7 +48,13 @@ def legs_scan(*clusters, stamp_s=None, half_width=0.05):
 
 
 def make_demo_robot(distance=1.5, *, stable_cycles=3, step_radius_x_m=0.18, step_radius_z_m=0.10,
-                    step_hold_s=0.50, capture_samples=5, center_heading=True):
+                    step_hold_s=0.50, capture_samples=5, center_heading=True,
+                    persist_sessions=False, sessions_path=None, live_session_path=None):
+    extra = {"persist_sessions": persist_sessions}
+    if sessions_path is not None:
+        extra["sessions_path"] = sessions_path
+    if live_session_path is not None:
+        extra["live_session_path"] = live_session_path
     robot = DemoRobot(
         ui_url=None,
         measurements=Measurements(person_distance_m=distance),
@@ -56,6 +65,7 @@ def make_demo_robot(distance=1.5, *, stable_cycles=3, step_radius_x_m=0.18, step
         step_radius_x_m=step_radius_x_m,
         step_radius_z_m=step_radius_z_m,
         step_hold_s=step_hold_s,
+        **extra,
     )
     robot.bridge = Mock(spec=["move_servo", "stop", "velocity", "telemetry"])
     robot.bridge.move_servo.side_effect = lambda a, b, wait=True: {
@@ -224,6 +234,9 @@ class DemoFsmTests(unittest.TestCase):
         self.assertAlmostEqual(robot.session_history.total_distance_m, 0.75)
         self.assertIsNotNone(robot.session_history.average_error_m)
         self.assertLess(robot.session_history.average_error_m, 0.05)
+        self.assertEqual(robot.session_history.step_precision_counts, {"Perfect": 4, "Good": 0, "OK": 0})
+        self.assertAlmostEqual(robot.session_history.average_step_precision_pct, 100.0)
+        self.assertIsNone(robot.session_history.average_posture_score)
         self.assertIsNotNone(robot.session_history.average_step_time_s)
         self.assertGreaterEqual(robot.session_history.average_step_time_s, 0.0)
 
@@ -328,6 +341,56 @@ class DemoFsmTests(unittest.TestCase):
         self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[LASER_AIMING_LEFT])
         self.assertAlmostEqual(robot.fsm.calibration.leg_position_m[0], 1.50, places=2)
 
+    def test_step_has_no_timeout_and_records_sub_ellipse_precision_tiers(self, _):
+        robot = make_demo_robot(distance=1.5, stable_cycles=1, capture_samples=1,
+                                step_radius_x_m=0.18, step_radius_z_m=0.10, step_hold_s=0.50)
+        robot.setup()
+        ref_left, ref_right = (1.5, -0.10), (1.5, 0.10)
+        set_telemetry(robot, legs_scan(ref_left, ref_right, stamp_s=1.0), linear_mps=0.0)
+        robot.t = 1.0
+        robot.loop()  # USER_FOLLOW -> REFERENCE_CAPTURE
+        set_telemetry(robot, legs_scan(ref_left, ref_right, stamp_s=1.2), linear_mps=0.0)
+        robot.t = 1.2
+        robot.loop()  # REFERENCE_CAPTURE -> LASER_AIMING_LEFT (step 1)
+
+        left_state = robot.fsm.states[LASER_AIMING_LEFT]
+        right_state = robot.fsm.states[LASER_AIMING_RIGHT]
+        step1_impact = left_state.raycast_impact_xy
+
+        # Stay outside the ellipse for 60 seconds: no timeout, still waiting for step 1.
+        for t in (2.0, 20.0, 40.0, 62.0):
+            set_telemetry(robot, legs_scan(ref_left, ref_right, stamp_s=t))
+            robot.t = t
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), left_state)
+        self.assertEqual(robot.session_history.step_count, 0)
+
+        # Land in middle sub-ellipse ("Good"): +9 cm along X (0.09 / 0.18 = 0.50 in (1/3, 2/3]).
+        good_pos = (step1_impact[0] + 0.09, step1_impact[1])
+        for t in (63.0, 63.3, 63.6):
+            set_telemetry(robot, legs_scan(good_pos, ref_right, stamp_s=t))
+            robot.t = t
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), right_state)
+        self.assertEqual(robot.session_history.steps[0].precision_tier, "Good")
+        self.assertAlmostEqual(robot.session_history.steps[0].precision_score_pct, 75.0)
+
+        # Step 2 lands in outer sub-ellipse ("OK"): +15 cm along X (0.15 / 0.18 = 0.833 in (2/3, 1]).
+        step2_impact = right_state.raycast_impact_xy
+        set_telemetry(robot, legs_scan(good_pos, ref_right, stamp_s=64.0))
+        robot.t = 64.0
+        robot.loop()
+        ok_pos = (step2_impact[0] + 0.15, step2_impact[1])
+        for t in (64.2, 64.5, 64.8):
+            set_telemetry(robot, legs_scan(good_pos, ok_pos, stamp_s=t))
+            robot.t = t
+            robot.loop()
+        self.assertEqual(robot.session_history.step_count, 2)
+        self.assertEqual(robot.session_history.steps[1].precision_tier, "OK")
+        self.assertAlmostEqual(robot.session_history.steps[1].precision_score_pct, 50.0)
+        self.assertEqual(robot.session_history.step_precision_counts, {"Perfect": 0, "Good": 1, "OK": 1})
+        self.assertAlmostEqual(robot.session_history.average_step_precision_pct, 62.5)
+
 
 class DemoSessionSummaryTests(unittest.TestCase):
     def test_ctrl_c_interrupt_prints_session_summary(self):
@@ -356,6 +419,48 @@ class DemoSessionSummaryTests(unittest.TestCase):
         self.assertIn("Distance walked : 0.25 m", output)
         self.assertIn("Laser accuracy  : 3.0 cm avg offset (min 3.0 cm, max 3.0 cm)", output)
         self.assertIn("Avg step time   : 1.80 s", output)
+
+    def test_demo_persists_live_and_completed_session_to_disk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sessions_path = Path(tmp) / "sessions.json"
+            live_path = Path(tmp) / "live_session.json"
+            robot = make_demo_robot(
+                persist_sessions=True,
+                sessions_path=sessions_path,
+                live_session_path=live_path,
+            )
+            robot.dry_run = True
+            robot.bridge.telemetry.return_value = {
+                "sensors": {"scan": {"data": legs_scan((1.5, -0.10), (1.5, 0.10), stamp_s=1.0), "age_ms": 0}},
+                "limits": {"wheel_mps": 0.10},
+            }
+
+            live_snapshot = {}
+
+            def record_then_interrupt():
+                robot.session_history.record_step(
+                    foot="left", step_number=1, gather=False, distance_m=0.25,
+                    error_m=0.02, duration_s=1.4, normalized_distance=0.2,
+                )
+                live_snapshot["during"] = load_live_session(live_path)
+                raise KeyboardInterrupt
+
+            robot.loop = record_then_interrupt
+            with redirect_stdout(io.StringIO()):
+                robot.run()
+
+            self.assertIsNotNone(live_snapshot["during"])
+            self.assertTrue(live_snapshot["during"]["live"])
+            self.assertEqual(live_snapshot["during"]["step_count"], 1)
+            self.assertAlmostEqual(live_snapshot["during"]["average_step_precision_pct"], 100.0)
+
+            # After exit, live file is cleared and session is persisted to sessions.json.
+            self.assertIsNone(load_live_session(live_path))
+            saved = load_sessions(sessions_path)
+            self.assertEqual(len(saved), 1)
+            self.assertFalse(saved[0]["live"])
+            self.assertEqual(saved[0]["step_count"], 1)
+            self.assertAlmostEqual(saved[0]["total_distance_m"], 0.25)
 
 
 if __name__ == "__main__":

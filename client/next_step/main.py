@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from next_step.finite_state_machine.fsm import FiniteStateMachine
 from next_step.finite_state_machine.states.calibration_state import POSTURE_CHECKING, REPOSITIONING
 from next_step.measurements import Measurements
+from next_step.session.history import SessionHistory
 from next_step.transform import Transform, Vector3
 from next_step.axis import AxisFrame
 from tb3 import Robot
@@ -32,6 +33,7 @@ class Main(Robot):
         self._camera_only = False
         self.calibration_axes: AxisFrame | None = None
         self.transforms: dict[str, Transform] = {}
+        self.session_history = SessionHistory()
 
     def clear_calibration_transforms(self):
         self.transform = None

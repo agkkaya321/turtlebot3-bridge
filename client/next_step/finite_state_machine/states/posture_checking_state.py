@@ -1,9 +1,11 @@
 from ..state import State
 from ...posture_analysis.posture_detector import PostureDetector
-from ...posture_analysis.posture_score import score_against_upright_span
+from ...posture_analysis.posture_score import forward_lean_score, score_against_upright_span
 from time import monotonic
 
 MESSAGE_STABILITY_SECONDS = 1.0
+POSTURE_OBSERVATION_MAX_AGE = 0.50
+
 
 class PostureCheckingState(State):
     def __init__(self, robot=None, calibration=None):
@@ -13,6 +15,16 @@ class PostureCheckingState(State):
         self._last_message = None
         self._candidate_message = None
         self._candidate_since = 0.0
+        self._last_recorded_posture_stamp = None
+
+    def _record_posture_score(self, score, stamp=None):
+        if stamp is not None and stamp == self._last_recorded_posture_stamp:
+            return
+        session_history = getattr(self.robot, "session_history", None) if self.robot is not None else None
+        if session_history is None:
+            return
+        self._last_recorded_posture_stamp = stamp
+        session_history.record_posture_score(score)
 
     def enter(self):
         super().enter()
@@ -20,6 +32,7 @@ class PostureCheckingState(State):
         self.robot.stop()
         self._last_message = None
         self._candidate_message = None
+        self._last_recorded_posture_stamp = None
 
         if self.calibration is not None and self.calibration.zero_confirmed:
             self.detector = self.calibration.detector
@@ -43,7 +56,9 @@ class PostureCheckingState(State):
                 self.calibration.report(self.name, "framing")
             else:
                 stamp, points = observation
-                self.calibration.report(self.name, "tracking", self.compute_posture_score(points), stamp)
+                score = self.compute_posture_score(points)
+                self._record_posture_score(score, stamp)
+                self.calibration.report(self.name, "tracking", score, stamp)
             return
 
         status = self.detector.status() # Dictionary with Present, fresh, error
@@ -60,6 +75,15 @@ class PostureCheckingState(State):
 
         if message is None:
             message = "[POSTURE_CHECK] Pose detected"
+            torso_observation = getattr(self.detector, "torso_observation", None)
+            if callable(torso_observation):
+                observation = torso_observation(max_age=POSTURE_OBSERVATION_MAX_AGE)
+                if (isinstance(observation, tuple) and len(observation) == 2
+                        and isinstance(observation[0], (int, float))
+                        and isinstance(observation[1], (tuple, list)) and len(observation[1]) == 4):
+                    stamp, points = observation
+                    score = forward_lean_score(points, self.measurements.person_height_m)
+                    self._record_posture_score(score, stamp)
 
         # Brief detection misses must not flood the console with absence messages.
         # Only the log is debounced: frames, points and stale-result expiry are unchanged.

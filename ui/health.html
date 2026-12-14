@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="NextStep">
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/assets/health.css">
+  <title>NextStep Health</title>
+</head>
+<body>
+  <main class="app">
+    <header class="top-header">
+      <div>
+        <div class="header-kicker" id="header-date">NextStep</div>
+        <h1 class="header-title">Summary</h1>
+      </div>
+      <div class="status-pill" id="status-pill" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">Connecting</span>
+      </div>
+    </header>
+
+    <section class="card hero-card" aria-label="Steps per session">
+      <div class="card-header">
+        <span class="card-label c-steps">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.4 1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/>
+          </svg>
+          Steps
+        </span>
+        <span class="card-meta" id="chart-session-badge">No sessions yet</span>
+      </div>
+
+      <div class="hero-metrics">
+        <div class="tabular">
+          <span class="hero-value" id="hero-steps">0</span>
+          <span class="hero-unit" id="hero-steps-unit">steps</span>
+        </div>
+        <div class="hero-avg tabular" id="hero-avg-steps">Avg — steps / session</div>
+      </div>
+
+      <div class="chart-wrap">
+        <svg class="chart-svg" id="steps-chart" role="img" aria-label="Steps per session bar chart"></svg>
+      </div>
+      <div class="chart-hint" id="chart-hint">Tap a bar to inspect a session.</div>
+    </section>
+
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Session Highlights</h2>
+        <div class="section-sub" id="highlights-subtitle">Waiting for session data</div>
+      </div>
+      <button type="button" class="jump-live-btn" id="jump-live-btn" hidden>Live Session</button>
+    </div>
+
+    <section class="metrics-grid" id="metrics-grid" aria-label="Session statistics">
+      <article class="card metric-card wide">
+        <div class="card-header">
+          <span class="card-label c-precision">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <circle cx="12" cy="12" r="5"/>
+              <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+            </svg>
+            Step Precision
+          </span>
+          <span class="card-meta" id="precision-meta">Sub-ellipse zones</span>
+        </div>
+        <div>
+          <div class="metric-value-row tabular">
+            <span class="metric-value" id="metric-precision">—</span>
+            <span class="metric-unit" id="metric-precision-unit"></span>
+          </div>
+          <div class="precision-bar" id="precision-bar" aria-hidden="true"></div>
+          <div class="tier-pills tabular" id="precision-tiers">
+            <span class="tier-pill"><span class="tier-dot seg-perfect"></span>0 Perfect</span>
+            <span class="tier-pill"><span class="tier-dot seg-good"></span>0 Good</span>
+            <span class="tier-pill"><span class="tier-dot seg-ok"></span>0 OK</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="card metric-card">
+        <div class="card-header">
+          <span class="card-label c-distance">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M4 17l6-6 4 4 6-8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Session Distance
+          </span>
+        </div>
+        <div>
+          <div class="metric-value-row tabular">
+            <span class="metric-value" id="metric-session-distance">0.00</span>
+            <span class="metric-unit">m</span>
+          </div>
+          <div class="metric-sub tabular" id="metric-session-distance-sub">This session</div>
+        </div>
+      </article>
+
+      <article class="card metric-card">
+        <div class="card-header">
+          <span class="card-label c-total">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M3 12h18M12 3v18" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="8"/>
+            </svg>
+            Total Distance
+          </span>
+        </div>
+        <div>
+          <div class="metric-value-row tabular">
+            <span class="metric-value" id="metric-total-distance">0.00</span>
+            <span class="metric-unit">m</span>
+          </div>
+          <div class="metric-sub tabular" id="metric-total-distance-sub">All sessions</div>
+        </div>
+      </article>
+
+      <article class="card metric-card">
+        <div class="card-header">
+          <span class="card-label c-posture">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <circle cx="12" cy="5" r="2.2"/>
+              <path d="M12 9v10M8 12h8" stroke-linecap="round"/>
+            </svg>
+            Posture Score
+          </span>
+        </div>
+        <div>
+          <div class="metric-value-row tabular">
+            <span class="metric-value" id="metric-posture">N/A</span>
+            <span class="metric-unit" id="metric-posture-unit"></span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="posture-fill" style="width: 0%"></div>
+          </div>
+          <div class="metric-sub tabular" id="metric-posture-sub">Session average</div>
+        </div>
+      </article>
+
+      <article class="card metric-card">
+        <div class="card-header">
+          <span class="card-label c-time">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7v5l3 2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Avg Step Time
+          </span>
+        </div>
+        <div>
+          <div class="metric-value-row tabular">
+            <span class="metric-value" id="metric-step-time">N/A</span>
+            <span class="metric-unit" id="metric-step-time-unit"></span>
+          </div>
+          <div class="metric-sub tabular" id="metric-duration-sub">Duration —</div>
+        </div>
+      </article>
+
+      <article class="card metric-card">
+        <div class="card-header">
+          <span class="card-label c-laser">
+            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            Laser Offset
+          </span>
+        </div>
+        <div>
+          <div class="metric-value-row tabular">
+            <span class="metric-value" id="metric-laser-offset">N/A</span>
+            <span class="metric-unit" id="metric-laser-unit"></span>
+          </div>
+          <div class="metric-sub tabular" id="metric-laser-sub">Average foot offset</div>
+        </div>
+      </article>
+    </section>
+
+    <div class="section-head">
+      <h2 class="section-title">Sessions</h2>
+      <span class="section-sub tabular" id="sessions-count-label">0 total</span>
+    </div>
+
+    <section class="sessions-list" id="sessions-list" aria-label="Recorded sessions"></section>
+  </main>
+
+  <script>
+    const POLL_MS = 1500;
+    const SVG_NS = "http://www.w3.org/2000/svg";
+
+    let dashboardData = null;
+    let selectedSessionId = null;
+    let userPinnedSession = false;
+    let pollTimer = null;
+
+    function formatHeaderDate() {
+      const now = new Date();
+      return now.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      });
+    }
+
+    function formatSessionTimestamp(iso) {
+      if (!iso) return "Unknown time";
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return iso;
+      return date.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+
+    function formatShortLabel(session, index) {
+      if (session.live) return "Live";
+      return `S${index + 1}`;
+    }
+
+    function formatDuration(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) return "—";
+      if (seconds < 60) return `${seconds.toFixed(1)} s`;
+      const mins = Math.floor(seconds / 60);
+      const rem = Math.round(seconds % 60);
+      return `${mins}m ${String(rem).padStart(2, "0")}s`;
+    }
+
+    function pickSelectedSession(data) {
+      const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      if (sessions.length === 0) {
+        selectedSessionId = null;
+        userPinnedSession = false;
+        return null;
+      }
+
+      if (data.live_active && !userPinnedSession && data.live_session) {
+        selectedSessionId = data.live_session.id;
+        return sessions.find((s) => s.id === selectedSessionId) || sessions[sessions.length - 1];
+      }
+
+      const found = sessions.find((s) => s.id === selectedSessionId);
+      if (found) return found;
+
+      const latest = sessions[sessions.length - 1];
+      selectedSessionId = latest.id;
+      userPinnedSession = false;
+      return latest;
+    }
+
+    function selectSession(sessionId, isLive) {
+      selectedSessionId = sessionId;
+      userPinnedSession = !isLive;
+      if (dashboardData) {
+        render(dashboardData);
+      }
+    }
+
+    function createSvgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, String(v));
+      }
+      return el;
+    }
+
+    function renderHistogram(sessions, selected, avgSteps) {
+      const svg = document.getElementById("steps-chart");
+      svg.innerHTML = "";
+
+      if (!sessions.length) {
+        svg.setAttribute("viewBox", "0 0 360 150");
+        const empty = createSvgEl("text", {
+          x: 180,
+          y: 80,
+          "text-anchor": "middle",
+          fill: "var(--text-tertiary)",
+          "font-size": 14,
+          "font-weight": 500,
+        });
+        empty.textContent = "No walking sessions recorded yet";
+        svg.appendChild(empty);
+        return;
+      }
+
+      const visible = sessions.slice(-14);
+      const startIndex = sessions.length - visible.length;
+      const width = Math.max(320, visible.length * 46 + 44);
+      const height = 190;
+      const padTop = 18;
+      const padBottom = 30;
+      const padLeft = 10;
+      const padRight = 36;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+      const rawMax = Math.max(4, ...visible.map((s) => Number(s.step_count || 0)));
+      const tickStep = rawMax <= 10 ? 2 : rawMax <= 25 ? 5 : rawMax <= 60 ? 10 : Math.ceil(rawMax / 4 / 5) * 5;
+      const maxVal = Math.ceil(rawMax / tickStep) * tickStep;
+
+      // Subtle horizontal gridlines & right-aligned Y-axis ticks (Apple Health style).
+      for (let i = 0; i <= 3; i++) {
+        const val = Math.round((maxVal * i) / 3);
+        const y = padTop + plotH - (val / maxVal) * plotH;
+        svg.appendChild(createSvgEl("line", {
+          x1: padLeft,
+          y1: y,
+          x2: width - padRight,
+          y2: y,
+          stroke: "var(--grid-line)",
+          "stroke-width": 1,
+        }));
+        const label = createSvgEl("text", {
+          x: width - padRight + 6,
+          y: y + 4,
+          fill: "var(--text-tertiary)",
+          "font-size": 11,
+          "font-weight": 500,
+        });
+        label.textContent = String(val);
+        svg.appendChild(label);
+      }
+
+      // Dashed average line.
+      if (avgSteps > 0 && visible.length > 1) {
+        const avgY = padTop + plotH - Math.min(1, avgSteps / maxVal) * plotH;
+        svg.appendChild(createSvgEl("line", {
+          x1: padLeft,
+          y1: avgY,
+          x2: width - padRight,
+          y2: avgY,
+          stroke: "var(--accent-steps)",
+          "stroke-opacity": 0.45,
+          "stroke-width": 1.25,
+          "stroke-dasharray": "4 4",
+        }));
+      }
+
+      const slotW = plotW / visible.length;
+      const barW = Math.min(30, Math.max(14, slotW * 0.56));
+
+      visible.forEach((session, idx) => {
+        const globalIdx = startIndex + idx;
+        const steps = Number(session.step_count || 0);
+        const barH = Math.max(steps > 0 ? 6 : 3, (steps / maxVal) * plotH);
+        const cx = padLeft + slotW * idx + slotW / 2;
+        const x = cx - barW / 2;
+        const y = padTop + plotH - barH;
+        const isSelected = selected && session.id === selected.id;
+
+        const group = createSvgEl("g", { class: "bar-group", tabindex: 0, role: "button" });
+        group.setAttribute(
+          "aria-label",
+          `${formatShortLabel(session, globalIdx)}: ${steps} steps`
+        );
+
+        // Full-height invisible tap hit area for easy iPhone selection.
+        group.appendChild(createSvgEl("rect", {
+          x: padLeft + slotW * idx,
+          y: padTop,
+          width: slotW,
+          height: plotH + padBottom,
+          fill: "transparent",
+        }));
+
+        const radius = Math.min(7, barW / 2, barH / 2);
+        const bar = createSvgEl("rect", {
+          class: "bar-rect",
+          x,
+          y,
+          width: barW,
+          height: barH,
+          rx: radius,
+          ry: radius,
+          fill: isSelected ? "var(--accent-steps)" : "var(--accent-steps-muted)",
+        });
+        group.appendChild(bar);
+
+        if (isSelected && steps > 0) {
+          const valLabel = createSvgEl("text", {
+            x: cx,
+            y: Math.max(12, y - 5),
+            "text-anchor": "middle",
+            fill: "var(--accent-steps)",
+            "font-size": 11,
+            "font-weight": 700,
+          });
+          valLabel.textContent = String(steps);
+          group.appendChild(valLabel);
+        }
+
+        const xLabel = createSvgEl("text", {
+          x: cx,
+          y: height - 10,
+          "text-anchor": "middle",
+          fill: isSelected ? "var(--text)" : "var(--text-tertiary)",
+          "font-size": 11,
+          "font-weight": isSelected ? 700 : 500,
+        });
+        xLabel.textContent = formatShortLabel(session, globalIdx);
+        group.appendChild(xLabel);
+
+        const activate = () => selectSession(session.id, Boolean(session.live));
+        group.addEventListener("click", activate);
+        group.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            activate();
+          }
+        });
+        svg.appendChild(group);
+      });
+    }
+
+    function renderPrecisionCard(session) {
+      const valueEl = document.getElementById("metric-precision");
+      const unitEl = document.getElementById("metric-precision-unit");
+      const barEl = document.getElementById("precision-bar");
+      const tiersEl = document.getElementById("precision-tiers");
+      const metaEl = document.getElementById("precision-meta");
+
+      const pct = session ? session.average_step_precision_pct : null;
+      const counts = (session && session.precision_counts) || { Perfect: 0, Good: 0, OK: 0 };
+      const p = Number(counts.Perfect || 0);
+      const g = Number(counts.Good || 0);
+      const o = Number(counts.OK || 0);
+      const total = p + g + o;
+
+      if (typeof pct === "number" && Number.isFinite(pct)) {
+        valueEl.textContent = pct.toFixed(1);
+        unitEl.textContent = "%";
+        metaEl.textContent = `${total} ${total === 1 ? "step" : "steps"} scored`;
+      } else {
+        valueEl.textContent = "N/A";
+        unitEl.textContent = "";
+        metaEl.textContent = "Sub-ellipse zones";
+      }
+
+      barEl.innerHTML = "";
+      if (total > 0) {
+        for (const [count, cls] of [[p, "seg-perfect"], [g, "seg-good"], [o, "seg-ok"]]) {
+          if (count <= 0) continue;
+          const seg = document.createElement("div");
+          seg.className = cls;
+          seg.style.width = `${(count / total) * 100}%`;
+          barEl.appendChild(seg);
+        }
+      }
+
+      tiersEl.innerHTML =
+        `<span class="tier-pill"><span class="tier-dot seg-perfect"></span>${p} Perfect</span>` +
+        `<span class="tier-pill"><span class="tier-dot seg-good"></span>${g} Good</span>` +
+        `<span class="tier-pill"><span class="tier-dot seg-ok"></span>${o} OK</span>`;
+    }
+
+    function renderSessionsList(sessions, selected) {
+      const list = document.getElementById("sessions-list");
+      const countLabel = document.getElementById("sessions-count-label");
+      countLabel.textContent = `${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
+      list.innerHTML = "";
+
+      if (!sessions.length) {
+        list.innerHTML =
+          `<div class="empty-state">` +
+          `<h2>No sessions yet</h2>` +
+          `<p>Start a NextStep session on the computer to watch your steps and precision update live.</p>` +
+          `</div>`;
+        return;
+      }
+
+      const reversed = sessions.map((session, index) => ({ session, index })).reverse();
+      for (const { session, index } of reversed) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "session-row" + (selected && session.id === selected.id ? " is-selected" : "");
+        const title = session.live ? "Live Session" : `Session ${index + 1}`;
+        const liveTag = session.live ? `<span class="live-tag">Live</span>` : "";
+        const precText = typeof session.average_step_precision_pct === "number"
+          ? `${session.average_step_precision_pct.toFixed(0)}% precision`
+          : "No precision";
+        const distText = `${Number(session.total_distance_m || 0).toFixed(2)} m`;
+        const steps = Number(session.step_count || 0);
+
+        row.innerHTML =
+          `<div class="session-row-left">` +
+          `  <div class="session-row-title">${title} ${liveTag}</div>` +
+          `  <div class="session-row-date">${formatSessionTimestamp(session.started_at)}</div>` +
+          `</div>` +
+          `<div class="session-row-right tabular">` +
+          `  <div>` +
+          `    <div class="session-row-steps">${steps} ${steps === 1 ? "step" : "steps"}</div>` +
+          `    <div class="session-row-meta">${distText} · ${precText}</div>` +
+          `  </div>` +
+          `</div>`;
+        row.addEventListener("click", () => selectSession(session.id, Boolean(session.live)));
+        list.appendChild(row);
+      }
+    }
+
+    function render(data) {
+      const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      const summary = data.summary || {};
+      const selected = pickSelectedSession(data);
+
+      // Top status pill
+      const pill = document.getElementById("status-pill");
+      const statusText = document.getElementById("status-text");
+      pill.classList.remove("is-live", "is-offline");
+      if (data.live_active) {
+        pill.classList.add("is-live");
+        statusText.textContent = data.preview ? "Live Preview" : "Live";
+      } else if (data.preview) {
+        statusText.textContent = "Preview";
+      } else {
+        statusText.textContent = "Synced";
+      }
+
+      // Jump-to-live button if viewing an older session while live is running
+      const jumpBtn = document.getElementById("jump-live-btn");
+      const showJump = Boolean(data.live_active && data.live_session && selected && selected.id !== data.live_session.id);
+      jumpBtn.hidden = !showJump;
+
+      // Hero steps card & histogram
+      const selectedIdx = selected ? sessions.findIndex((s) => s.id === selected.id) : -1;
+      const steps = selected ? Number(selected.step_count || 0) : 0;
+      document.getElementById("hero-steps").textContent = String(steps);
+      document.getElementById("hero-steps-unit").textContent = steps === 1 ? "step" : "steps";
+      document.getElementById("hero-avg-steps").textContent =
+        sessions.length > 0
+          ? `Avg ${Number(summary.average_steps_per_session || 0).toFixed(1)} steps / session`
+          : "Avg — steps / session";
+
+      if (selected) {
+        const badgeTitle = selected.live ? "Live Session" : `Session ${selectedIdx + 1}`;
+        document.getElementById("chart-session-badge").textContent =
+          `${badgeTitle} · ${formatSessionTimestamp(selected.started_at)}`;
+        document.getElementById("highlights-subtitle").textContent =
+          selected.live
+            ? "Updating live from computer"
+            : `Session ${selectedIdx + 1} · ${formatSessionTimestamp(selected.started_at)}`;
+      } else {
+        document.getElementById("chart-session-badge").textContent = "No sessions yet";
+        document.getElementById("highlights-subtitle").textContent = "Waiting for session data";
+      }
+
+      renderHistogram(sessions, selected, Number(summary.average_steps_per_session || 0));
+      renderPrecisionCard(selected);
+
+      // Session distance
+      const sessionDist = selected ? Number(selected.total_distance_m || 0) : 0;
+      document.getElementById("metric-session-distance").textContent = sessionDist.toFixed(2);
+      document.getElementById("metric-session-distance-sub").textContent =
+        selected ? `${steps} ${steps === 1 ? "step" : "steps"} in this session` : "This session";
+
+      // Total distance across all sessions
+      const totalDist = Number(summary.total_distance_m || 0);
+      const totalSteps = Number(summary.total_steps || 0);
+      const totalSessions = Number(summary.total_sessions || 0);
+      document.getElementById("metric-total-distance").textContent = totalDist.toFixed(2);
+      document.getElementById("metric-total-distance-sub").textContent =
+        `${totalSteps} steps · ${totalSessions} ${totalSessions === 1 ? "session" : "sessions"}`;
+
+      // Posture score
+      const postureVal = selected ? selected.average_posture_score : null;
+      const postureEl = document.getElementById("metric-posture");
+      const postureUnit = document.getElementById("metric-posture-unit");
+      const postureSub = document.getElementById("metric-posture-sub");
+      const postureFill = document.getElementById("posture-fill");
+      if (typeof postureVal === "number" && Number.isFinite(postureVal)) {
+        postureEl.textContent = postureVal.toFixed(1);
+        postureUnit.textContent = "/ 100";
+        const samples = Number(selected.posture_sample_count || 0);
+        postureSub.textContent = samples > 0
+          ? `Avg over ${samples} ${samples === 1 ? "sample" : "samples"}`
+          : "Session average";
+        postureFill.style.width = `${Math.max(0, Math.min(100, postureVal))}%`;
+      } else {
+        postureEl.textContent = "N/A";
+        postureUnit.textContent = "";
+        postureSub.textContent = selected ? "No camera posture samples" : "Session average";
+        postureFill.style.width = "0%";
+      }
+
+      // Avg step time & duration
+      const stepTime = selected ? selected.average_step_time_s : null;
+      const stepTimeEl = document.getElementById("metric-step-time");
+      const stepTimeUnit = document.getElementById("metric-step-time-unit");
+      if (typeof stepTime === "number" && Number.isFinite(stepTime)) {
+        stepTimeEl.textContent = stepTime.toFixed(2);
+        stepTimeUnit.textContent = "s";
+      } else {
+        stepTimeEl.textContent = "N/A";
+        stepTimeUnit.textContent = "";
+      }
+      document.getElementById("metric-duration-sub").textContent =
+        selected ? `Duration ${formatDuration(Number(selected.duration_s))}` : "Duration —";
+
+      // Laser offset
+      const avgErr = selected ? selected.average_error_m : null;
+      const laserEl = document.getElementById("metric-laser-offset");
+      const laserUnit = document.getElementById("metric-laser-unit");
+      const laserSub = document.getElementById("metric-laser-sub");
+      if (typeof avgErr === "number" && Number.isFinite(avgErr)) {
+        laserEl.textContent = (avgErr * 100).toFixed(1);
+        laserUnit.textContent = "cm";
+        if (typeof selected.min_error_m === "number" && typeof selected.max_error_m === "number") {
+          laserSub.textContent =
+            `Min ${(selected.min_error_m * 100).toFixed(1)} · Max ${(selected.max_error_m * 100).toFixed(1)} cm`;
+        } else {
+          laserSub.textContent = "Average foot offset";
+        }
+      } else {
+        laserEl.textContent = "N/A";
+        laserUnit.textContent = "";
+        laserSub.textContent = "Average foot offset";
+      }
+
+      renderSessionsList(sessions, selected);
+    }
+
+    async function fetchDashboard() {
+      try {
+        const response = await fetch("/api/sessions", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        dashboardData = await response.json();
+        render(dashboardData);
+      } catch (_) {
+        const pill = document.getElementById("status-pill");
+        pill.classList.remove("is-live");
+        pill.classList.add("is-offline");
+        document.getElementById("status-text").textContent = "Offline";
+      }
+    }
+
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      fetchDashboard();
+      pollTimer = setInterval(() => {
+        if (!document.hidden) fetchDashboard();
+      }, POLL_MS);
+    }
+
+    document.getElementById("header-date").textContent = formatHeaderDate();
+    document.getElementById("jump-live-btn").addEventListener("click", () => {
+      if (dashboardData && dashboardData.live_session) {
+        selectSession(dashboardData.live_session.id, true);
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) fetchDashboard();
+    });
+
+    startPolling();
+  </script>
+</body>
+</html>

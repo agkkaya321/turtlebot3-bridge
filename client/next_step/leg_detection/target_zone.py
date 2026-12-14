@@ -1,4 +1,4 @@
-"""Detect entry into a fixed floor circle from time-stamped LiDAR observations."""
+"""Detect entry into a fixed floor ellipse from time-stamped LiDAR observations."""
 
 import math
 from typing import NamedTuple
@@ -9,6 +9,7 @@ class ZoneObservation(NamedTuple):
     distance_m: float | None
     occupied_s: float = 0.0
     just_confirmed: bool = False
+    normalized_distance: float | None = None
 
 
 class TargetZoneDetector:
@@ -72,18 +73,27 @@ class TargetZoneDetector:
             key=lambda pair: pair[0],
         )
         if self.confirmed:
-            return ZoneObservation("confirmed", distance)
+            return ZoneObservation("confirmed", distance, normalized_distance=normalized)
         if normalized > 1.0:
             self.entered_at = None
             # A single visible leg outside the zone cannot establish initial clearance in pair mode.
             if not self.require_pair_for_clear or len(leg_centers) == 2:
                 self.seen_free = True
-            return ZoneObservation("outside" if self.seen_free else "waiting_for_clear", distance)
+            return ZoneObservation(
+                "outside" if self.seen_free else "waiting_for_clear",
+                distance,
+                normalized_distance=normalized,
+            )
         if not self.seen_free:
-            return ZoneObservation("waiting_for_clear", distance)
+            return ZoneObservation("waiting_for_clear", distance, normalized_distance=normalized)
         if self.entered_at is None:
             self.entered_at = scan_timestamp
         elapsed = scan_timestamp - self.entered_at
         self.confirmed = elapsed >= self.hold_ns
-        return ZoneObservation("confirmed" if self.confirmed else "occupied",
-                               distance, elapsed / 1e9, self.confirmed)
+        return ZoneObservation(
+            "confirmed" if self.confirmed else "occupied",
+            distance,
+            elapsed / 1e9,
+            self.confirmed,
+            normalized,
+        )

@@ -1,0 +1,334 @@
+(.venv) (base) MacBook-Pro-de-Condrea:turtlebot3-bridge condreajason$ python3 client/next_step/demo.py --distance 1.5  --half-angle-deg 20
+Entering state: initial
+Transitioning to state: 1
+Entering state: user_follow
+[USER_FOLLOW] No legs detected (no_coherent_pair) — stopped.
+[USER_FOLLOW] Distance: 2.47 m (target 1.50 m, bearing -6.4 deg) — lin=+0.09 m/s, ang=-0.11 rad/s.
+[USER_FOLLOW] Distance: 1.91 m (target 1.50 m, bearing +6.4 deg) — lin=+0.09 m/s, ang=+0.11 rad/s.
+[USER_FOLLOW] Distance: 1.70 m (target 1.50 m, bearing +0.9 deg) — forward (+0.10 m/s).
+[USER_FOLLOW] Distance: 1.61 m (target 1.50 m, bearing -2.2 deg) — lin=+0.06 m/s, ang=-0.04 rad/s.
+[USER_FOLLOW] Distance: 1.52 m (target 1.50 m, bearing -0.9 deg) — holding (1/5).
+[USER_FOLLOW] Target reached (1.49 m; target 1.50 m, bearing -0.2 deg).
+Transitioning to state: 6
+Entering state: leg_reference_capture
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (1/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (2/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (3/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (4/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaged 5 scans | Left leg: (+1.492, -0.103) m | Right leg: (+1.466, +0.104) m | Midpoint: (+1.479, +0.000) m (1.479 m, bearing +0.0 deg).
+[LEG_REFERENCE_CAPTURE] On axes (X, Z): Left=(+1.492, +0.103) m | Right=(+1.466, -0.103) m | Mid=(+1.479, +0.000) m.
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 1 (left foot): floor (+1.067, -0.103) m, yaw -6.77 deg, pitch -15.88 deg, A=19 deg, B=133 deg.
+[LASER_LEFT] Step 1 (left foot): A=19 deg, B=133 deg
+a = 19 and b = 133
+[LASER_LEFT] Raycast impact (+1.079, -0.109) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 1: state=outside distance=41.5 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.493, +0.106) m ray(X,Z)=(+1.079, +0.109) m dX=+41.5 cm dZ=-0.3 cm
+[LASER_LEFT] Step 1: state=outside distance=40.6 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.485, +0.105) m ray(X,Z)=(+1.079, +0.109) m dX=+40.6 cm dZ=-0.4 cm
+[LASER_LEFT] Step 1: state=occupied distance=14.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.200, +0.180) m ray(X,Z)=(+1.079, +0.109) m dX=+12.2 cm dZ=+7.1 cm
+[LASER_LEFT] Step 1: state=outside distance=12.7 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.171, +0.195) m ray(X,Z)=(+1.079, +0.109) m dX=+9.3 cm dZ=+8.6 cm
+[LASER_LEFT] Step 1: state=occupied distance=13.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.198, +0.171) m ray(X,Z)=(+1.079, +0.109) m dX=+11.9 cm dZ=+6.2 cm
+[LASER_LEFT] Step 1: state=confirmed distance=13.1 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+1.194, +0.170) m ray(X,Z)=(+1.079, +0.109) m dX=+11.6 cm dZ=+6.1 cm
+[LASER_LEFT] Step 1 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 2 (right foot): floor (+0.816, +0.103) m, yaw +6.06 deg, pitch -20.58 deg, A=24 deg, B=146 deg.
+[LASER_RIGHT] Step 2 (right foot): A=24 deg, B=146 deg
+a = 24 and b = 146
+[LASER_RIGHT] Raycast impact (+0.812, +0.102) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 2: state=outside distance=61.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.262, +0.180) m ray(X,Z)=(+0.812, -0.102) m dX=+45.0 cm dZ=+28.2 cm
+[LASER_RIGHT] Step 2: state=outside distance=19.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.982, -0.015) m ray(X,Z)=(+0.812, -0.102) m dX=+17.0 cm dZ=+8.7 cm
+[LASER_RIGHT] Step 2: state=outside distance=14.9 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.937, -0.022) m ray(X,Z)=(+0.812, -0.102) m dX=+12.6 cm dZ=+8.0 cm
+[LASER_RIGHT] Step 2: state=outside distance=15.6 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.954, -0.037) m ray(X,Z)=(+0.812, -0.102) m dX=+14.2 cm dZ=+6.5 cm
+[LASER_RIGHT] Step 2: state=outside distance=16.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.962, -0.038) m ray(X,Z)=(+0.812, -0.102) m dX=+15.0 cm dZ=+6.4 cm
+[LASER_RIGHT] Step 2: state=outside distance=17.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.978, -0.038) m ray(X,Z)=(+0.812, -0.102) m dX=+16.6 cm dZ=+6.4 cm
+[LASER_RIGHT] Step 2: state=outside distance=71.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.335, +0.233) m ray(X,Z)=(+0.812, -0.102) m dX=+52.3 cm dZ=+33.5 cm
+[LASER_RIGHT] Step 2: state=outside distance=227.0 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.302, +2.114) m ray(X,Z)=(+0.812, -0.102) m dX=+49.1 cm dZ=+221.6 cm
+[LASER_RIGHT] Step 2: state=outside distance=146.5 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+2.059, +0.579) m ray(X,Z)=(+0.812, -0.102) m dX=+124.7 cm dZ=+68.1 cm
+^C
+Stop requested (Ctrl+C).
+Robot stopped.
+(.venv) (base) MacBook-Pro-de-Condrea:turtlebot3-bridge condreajason$ python3 client/next_step/demo.py --distance 1.5  --half-angle-deg 20
+Entering state: initial
+Transitioning to state: 1
+Entering state: user_follow
+[USER_FOLLOW] Distance: 1.52 m (target 1.50 m, bearing -0.0 deg) — holding (1/5).
+[USER_FOLLOW] Distance: 1.56 m (target 1.50 m, bearing +0.2 deg) — forward (+0.03 m/s).
+[USER_FOLLOW] Distance: 1.58 m (target 1.50 m, bearing +0.3 deg) — forward (+0.04 m/s).
+[USER_FOLLOW] Distance: 1.55 m (target 1.50 m, bearing +0.1 deg) — forward (+0.02 m/s).
+[USER_FOLLOW] Distance: 1.52 m (target 1.50 m, bearing -0.1 deg) — holding (3/5).
+[USER_FOLLOW] Target reached (1.52 m; target 1.50 m, bearing -0.1 deg).
+Transitioning to state: 6
+Entering state: leg_reference_capture
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (1/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (2/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (3/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (4/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaged 5 scans | Left leg: (+1.519, -0.108) m | Right leg: (+1.511, +0.083) m | Midpoint: (+1.515, -0.012) m (1.515 m, bearing -0.5 deg).
+[LEG_REFERENCE_CAPTURE] On axes (X, Z): Left=(+1.519, +0.095) m | Right=(+1.511, -0.095) m | Mid=(+1.515, +0.000) m.
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 1 (left foot): floor (+1.110, -0.104) m, yaw -6.57 deg, pitch -15.28 deg, A=19 deg, B=133 deg.
+[LASER_LEFT] Step 1 (left foot): A=19 deg, B=133 deg
+a = 19 and b = 133
+[LASER_LEFT] Raycast impact (+1.079, -0.109) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 1: state=outside distance=44.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.523, +0.096) m ray(X,Z)=(+1.080, +0.100) m dX=+44.4 cm dZ=-0.4 cm
+[LASER_LEFT] Step 1: state=outside distance=41.0 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.490, +0.081) m ray(X,Z)=(+1.080, +0.100) m dX=+41.0 cm dZ=-1.8 cm
+[LASER_LEFT] Step 1: state=occupied distance=16.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.239, +0.136) m ray(X,Z)=(+1.080, +0.100) m dX=+16.0 cm dZ=+3.7 cm
+[LASER_LEFT] Step 1: state=outside distance=16.5 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.235, +0.156) m ray(X,Z)=(+1.080, +0.100) m dX=+15.5 cm dZ=+5.6 cm
+[LASER_LEFT] Step 1: state=occupied distance=16.7 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.243, +0.137) m ray(X,Z)=(+1.080, +0.100) m dX=+16.3 cm dZ=+3.7 cm
+[LASER_LEFT] Step 1: state=outside distance=17.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.243, +0.157) m ray(X,Z)=(+1.080, +0.100) m dX=+16.4 cm dZ=+5.7 cm
+[LASER_LEFT] Step 1: state=occupied distance=14.2 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.207, +0.162) m ray(X,Z)=(+1.080, +0.100) m dX=+12.8 cm dZ=+6.2 cm
+[LASER_LEFT] Step 1: state=outside distance=16.3 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.225, +0.174) m ray(X,Z)=(+1.080, +0.100) m dX=+14.5 cm dZ=+7.4 cm
+[LASER_LEFT] Step 1: state=occupied distance=15.7 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.227, +0.155) m ray(X,Z)=(+1.080, +0.100) m dX=+14.7 cm dZ=+5.5 cm
+[LASER_LEFT] Step 1: state=outside distance=16.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.226, +0.174) m ray(X,Z)=(+1.080, +0.100) m dX=+14.7 cm dZ=+7.4 cm
+[LASER_LEFT] Step 1: state=occupied distance=15.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.228, +0.155) m ray(X,Z)=(+1.080, +0.100) m dX=+14.9 cm dZ=+5.5 cm
+[LASER_LEFT] Step 1: state=outside distance=16.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.231, +0.155) m ray(X,Z)=(+1.080, +0.100) m dX=+15.1 cm dZ=+5.6 cm
+[LASER_LEFT] Step 1: state=outside distance=16.6 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.228, +0.174) m ray(X,Z)=(+1.080, +0.100) m dX=+14.8 cm dZ=+7.4 cm
+[LASER_LEFT] Step 1: state=outside distance=16.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.231, +0.155) m ray(X,Z)=(+1.080, +0.100) m dX=+15.2 cm dZ=+5.5 cm
+[LASER_LEFT] Step 1: state=occupied distance=12.3 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.182, +0.168) m ray(X,Z)=(+1.080, +0.100) m dX=+10.3 cm dZ=+6.8 cm
+[LASER_LEFT] Step 1: state=confirmed distance=10.0 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+1.129, +0.187) m ray(X,Z)=(+1.080, +0.100) m dX=+4.9 cm dZ=+8.8 cm
+[LASER_LEFT] Step 1 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 2 (right foot): floor (+0.862, +0.088) m, yaw +4.69 deg, pitch -19.59 deg, A=23 deg, B=145 deg.
+[LASER_RIGHT] Step 2 (right foot): A=23 deg, B=145 deg
+a = 23 and b = 145
+[LASER_RIGHT] Raycast impact (+0.856, +0.092) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 2: state=outside distance=38.7 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.133, +0.171) m ray(X,Z)=(+0.856, -0.099) m dX=+27.7 cm dZ=+27.0 cm
+[LASER_RIGHT] Step 2: state=outside distance=39.7 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.122, +0.195) m ray(X,Z)=(+0.856, -0.099) m dX=+26.6 cm dZ=+29.4 cm
+[LASER_RIGHT] Step 2: state=outside distance=15.3 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.835, +0.052) m ray(X,Z)=(+0.856, -0.099) m dX=-2.1 cm dZ=+15.2 cm
+[LASER_RIGHT] Step 2: state=outside distance=14.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.870, +0.048) m ray(X,Z)=(+0.856, -0.099) m dX=+1.4 cm dZ=+14.7 cm
+[LASER_RIGHT] Step 2: state=occupied distance=8.9 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.911, -0.029) m ray(X,Z)=(+0.856, -0.099) m dX=+5.6 cm dZ=+7.0 cm
+[LASER_RIGHT] Step 2: state=confirmed distance=8.9 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.911, -0.029) m ray(X,Z)=(+0.856, -0.099) m dX=+5.5 cm dZ=+7.0 cm
+[LASER_RIGHT] Step 2 (right foot) reached!
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 3 (left foot): floor (+0.610, -0.100) m, yaw -11.72 deg, pitch -26.63 deg, A=30 deg, B=128 deg.
+[LASER_LEFT] Step 3 (left foot): A=30 deg, B=128 deg
+a = 30 and b = 128
+[LASER_LEFT] Raycast impact (+0.608, -0.103) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 3: state=outside distance=29.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.897, +0.042) m ray(X,Z)=(+0.608, +0.098) m dX=+28.8 cm dZ=-5.6 cm
+[LASER_LEFT] Step 3: state=occupied distance=5.2 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.629, +0.146) m ray(X,Z)=(+0.608, +0.098) m dX=+2.0 cm dZ=+4.8 cm
+[LASER_LEFT] Step 3: state=confirmed distance=5.3 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.622, +0.150) m ray(X,Z)=(+0.608, +0.098) m dX=+1.3 cm dZ=+5.2 cm
+[LASER_LEFT] Step 3 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): floor (+0.612, +0.090) m, yaw +6.89 deg, pitch -26.89 deg, A=30 deg, B=147 deg.
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): A=30 deg, B=147 deg
+a = 30 and b = 147
+[LASER_RIGHT] Raycast impact (+0.616, +0.092) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 4: state=outside distance=21.3 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.820, -0.039) m ray(X,Z)=(+0.615, -0.097) m dX=+20.5 cm dZ=+5.8 cm
+[LASER_RIGHT] Step 4: state=occupied distance=6.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.627, -0.030) m ray(X,Z)=(+0.615, -0.097) m dX=+1.2 cm dZ=+6.7 cm
+[LASER_RIGHT] Step 4: state=confirmed distance=6.4 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.605, -0.034) m ray(X,Z)=(+0.615, -0.097) m dX=-1.1 cm dZ=+6.3 cm
+[LASER_RIGHT] Step 4 (right foot, gather) reached!
+[LASER_RIGHT] Completed 3+1 steps — returning to user_follow.
+Transitioning to state: 1
+Entering state: user_follow
+[USER_FOLLOW] Distance: 0.67 m (target 1.50 m, bearing -6.4 deg) — lin=-0.09 m/s, ang=-0.11 rad/s.
+[USER_FOLLOW] Distance: 0.69 m (target 1.50 m, bearing -4.7 deg) — lin=-0.09 m/s, ang=-0.08 rad/s.
+[USER_FOLLOW] Distance: 0.74 m (target 1.50 m, bearing -0.1 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 0.86 m (target 1.50 m, bearing +1.0 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 0.95 m (target 1.50 m, bearing +0.8 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.19 m (target 1.50 m, bearing +6.6 deg) — lin=-0.09 m/s, ang=+0.12 rad/s.
+[USER_FOLLOW] Distance: 1.17 m (target 1.50 m, bearing +3.1 deg) — lin=-0.10 m/s, ang=+0.05 rad/s.
+[USER_FOLLOW] Distance: 1.25 m (target 1.50 m, bearing -1.5 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.33 m (target 1.50 m, bearing -1.1 deg) — backward (-0.08 m/s).
+[USER_FOLLOW] Distance: 1.41 m (target 1.50 m, bearing -0.7 deg) — backward (-0.05 m/s).
+[USER_FOLLOW] Distance: 1.47 m (target 1.50 m, bearing -0.8 deg) — backward (-0.02 m/s).
+[USER_FOLLOW] Distance: 1.48 m (target 1.50 m, bearing -0.6 deg) — holding (5/5).
+[USER_FOLLOW] Target reached (1.48 m; target 1.50 m, bearing -0.6 deg).
+Transitioning to state: 6
+Entering state: leg_reference_capture
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (1/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (2/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (3/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (4/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaged 5 scans | Left leg: (+1.472, -0.123) m | Right leg: (+1.464, +0.094) m | Midpoint: (+1.468, -0.015) m (1.468 m, bearing -0.6 deg).
+[LEG_REFERENCE_CAPTURE] On axes (X, Z): Left=(+1.473, +0.109) m | Right=(+1.463, -0.109) m | Mid=(+1.468, -0.000) m.
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 1 (left foot): floor (+1.061, -0.119) m, yaw -7.69 deg, pitch -15.93 deg, A=19 deg, B=132 deg.
+[LASER_LEFT] Step 1 (left foot): A=19 deg, B=132 deg
+a = 19 and b = 132
+[LASER_LEFT] Raycast impact (+1.076, -0.127) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 1: state=outside distance=39.2 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.469, +0.113) m ray(X,Z)=(+1.078, +0.116) m dX=+39.2 cm dZ=-0.4 cm
+[LASER_LEFT] Step 1: state=outside distance=29.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.370, +0.138) m ray(X,Z)=(+1.078, +0.116) m dX=+29.3 cm dZ=+2.1 cm
+[LASER_LEFT] Step 1: state=occupied distance=14.5 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.212, +0.170) m ray(X,Z)=(+1.078, +0.116) m dX=+13.5 cm dZ=+5.4 cm
+[LASER_LEFT] Step 1: state=confirmed distance=9.3 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+1.146, +0.179) m ray(X,Z)=(+1.078, +0.116) m dX=+6.8 cm dZ=+6.3 cm
+[LASER_LEFT] Step 1 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 2 (right foot): floor (+0.814, +0.101) m, yaw +5.88 deg, pitch -20.66 deg, A=24 deg, B=146 deg.
+[LASER_RIGHT] Step 2 (right foot): A=24 deg, B=146 deg
+a = 24 and b = 146
+[LASER_RIGHT] Raycast impact (+0.812, +0.102) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 2: state=outside distance=59.0 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.149, +0.171) m ray(X,Z)=(+0.811, -0.110) m dX=+33.9 cm dZ=+28.1 cm
+[LASER_RIGHT] Step 2: state=outside distance=14.3 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.930, -0.031) m ray(X,Z)=(+0.811, -0.110) m dX=+11.9 cm dZ=+7.9 cm
+[LASER_RIGHT] Step 2: state=outside distance=14.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.931, -0.031) m ray(X,Z)=(+0.811, -0.110) m dX=+12.0 cm dZ=+7.9 cm
+[LASER_RIGHT] Step 2: state=occupied distance=13.5 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.921, -0.031) m ray(X,Z)=(+0.811, -0.110) m dX=+11.0 cm dZ=+7.9 cm
+[LASER_RIGHT] Step 2: state=confirmed distance=11.0 cm ellipse=(18.0x10.0 cm) occupied=0.80/0.50 s | leg(X,Z)=(+0.899, -0.045) m ray(X,Z)=(+0.811, -0.110) m dX=+8.8 cm dZ=+6.5 cm
+[LASER_RIGHT] Step 2 (right foot) reached!
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 3 (left foot): floor (+0.561, -0.114) m, yaw -14.18 deg, pitch -28.45 deg, A=32 deg, B=126 deg.
+[LASER_LEFT] Step 3 (left foot): A=32 deg, B=126 deg
+a = 32 and b = 126
+[LASER_LEFT] Raycast impact (+0.556, -0.111) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 3: state=outside distance=37.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.900, -0.045) m ray(X,Z)=(+0.557, +0.106) m dX=+34.3 cm dZ=-15.1 cm
+[LASER_LEFT] Step 3: state=occupied distance=8.9 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.624, +0.165) m ray(X,Z)=(+0.557, +0.106) m dX=+6.7 cm dZ=+5.9 cm
+[LASER_LEFT] Step 3: state=confirmed distance=8.8 cm ellipse=(18.0x10.0 cm) occupied=0.70/0.50 s | leg(X,Z)=(+0.618, +0.169) m ray(X,Z)=(+0.557, +0.106) m dX=+6.1 cm dZ=+6.3 cm
+[LASER_LEFT] Step 3 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): floor (+0.564, +0.103) m, yaw +8.86 deg, pitch -28.81 deg, A=32 deg, B=149 deg.
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): A=32 deg, B=149 deg
+a = 32 and b = 149
+[LASER_RIGHT] Raycast impact (+0.566, +0.105) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 4: state=outside distance=25.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.814, -0.041) m ray(X,Z)=(+0.565, -0.110) m dX=+24.9 cm dZ=+7.0 cm
+[LASER_RIGHT] Step 4: state=occupied distance=12.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.667, -0.034) m ray(X,Z)=(+0.565, -0.110) m dX=+10.3 cm dZ=+7.7 cm
+[LASER_RIGHT] Step 4: state=confirmed distance=8.0 cm ellipse=(18.0x10.0 cm) occupied=0.80/0.50 s | leg(X,Z)=(+0.591, -0.035) m ray(X,Z)=(+0.565, -0.110) m dX=+2.6 cm dZ=+7.6 cm
+[LASER_RIGHT] Step 4 (right foot, gather) reached!
+[LASER_RIGHT] Completed 3+1 steps — returning to user_follow.
+Transitioning to state: 1
+Entering state: user_follow
+[USER_FOLLOW] Distance: 0.67 m (target 1.50 m, bearing -7.4 deg) — lin=-0.09 m/s, ang=-0.13 rad/s.
+[USER_FOLLOW] Distance: 0.68 m (target 1.50 m, bearing -5.9 deg) — lin=-0.09 m/s, ang=-0.10 rad/s.
+[USER_FOLLOW] Distance: 0.72 m (target 1.50 m, bearing -0.4 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 0.82 m (target 1.50 m, bearing +1.3 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 0.93 m (target 1.50 m, bearing +0.9 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.03 m (target 1.50 m, bearing +0.8 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.13 m (target 1.50 m, bearing +1.4 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.26 m (target 1.50 m, bearing +1.3 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.33 m (target 1.50 m, bearing +0.6 deg) — backward (-0.08 m/s).
+[USER_FOLLOW] Distance: 1.43 m (target 1.50 m, bearing +0.7 deg) — backward (-0.04 m/s).
+[USER_FOLLOW] Distance: 1.47 m (target 1.50 m, bearing +0.5 deg) — backward (-0.02 m/s).
+[USER_FOLLOW] Distance: 1.49 m (target 1.50 m, bearing +0.7 deg) — holding (5/5).
+[USER_FOLLOW] Target reached (1.49 m; target 1.50 m, bearing +0.7 deg).
+Transitioning to state: 6
+Entering state: leg_reference_capture
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (1/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (2/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (3/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (4/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaged 5 scans | Left leg: (+1.482, -0.075) m | Right leg: (+1.461, +0.110) m | Midpoint: (+1.471, +0.018) m (1.472 m, bearing +0.7 deg).
+[LEG_REFERENCE_CAPTURE] On axes (X, Z): Left=(+1.481, +0.093) m | Right=(+1.462, -0.093) m | Mid=(+1.472, +0.000) m.
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 1 (left foot): floor (+1.063, -0.080) m, yaw -5.52 deg, pitch -15.97 deg, A=19 deg, B=134 deg.
+[LASER_LEFT] Step 1 (left foot): A=19 deg, B=134 deg
+a = 19 and b = 134
+[LASER_LEFT] Raycast impact (+1.081, -0.090) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 1: state=outside distance=40.0 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.480, +0.088) m ray(X,Z)=(+1.080, +0.103) m dX=+40.0 cm dZ=-1.5 cm
+[LASER_LEFT] Step 1: state=outside distance=17.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.251, +0.153) m ray(X,Z)=(+1.080, +0.103) m dX=+17.1 cm dZ=+5.0 cm
+[LASER_LEFT] Step 1: state=occupied distance=7.6 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.133, +0.158) m ray(X,Z)=(+1.080, +0.103) m dX=+5.3 cm dZ=+5.4 cm
+[LASER_LEFT] Step 1: state=confirmed distance=7.0 cm ellipse=(18.0x10.0 cm) occupied=0.70/0.50 s | leg(X,Z)=(+1.100, +0.171) m ray(X,Z)=(+1.080, +0.103) m dX=+2.0 cm dZ=+6.7 cm
+[LASER_LEFT] Step 1 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 2 (right foot): floor (+0.811, +0.102) m, yaw +6.02 deg, pitch -20.72 deg, A=24 deg, B=146 deg.
+[LASER_RIGHT] Step 2 (right foot): A=24 deg, B=146 deg
+a = 24 and b = 146
+[LASER_RIGHT] Raycast impact (+0.812, +0.102) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 2: state=outside distance=38.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.106, +0.163) m ray(X,Z)=(+0.813, -0.092) m dX=+29.3 cm dZ=+25.5 cm
+[LASER_RIGHT] Step 2: state=occupied distance=10.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.871, -0.011) m ray(X,Z)=(+0.813, -0.092) m dX=+5.8 cm dZ=+8.2 cm
+[LASER_RIGHT] Step 2: state=confirmed distance=10.7 cm ellipse=(18.0x10.0 cm) occupied=0.70/0.50 s | leg(X,Z)=(+0.883, -0.011) m ray(X,Z)=(+0.813, -0.092) m dX=+7.0 cm dZ=+8.2 cm
+[LASER_RIGHT] Step 2 (right foot) reached!
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 3 (left foot): floor (+0.563, -0.086) m, yaw -11.24 deg, pitch -28.66 deg, A=32 deg, B=129 deg.
+[LASER_LEFT] Step 3 (left foot): A=32 deg, B=129 deg
+a = 32 and b = 129
+[LASER_LEFT] Raycast impact (+0.563, -0.084) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 3: state=outside distance=34.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.887, -0.011) m ray(X,Z)=(+0.561, +0.090) m dX=+32.6 cm dZ=-10.1 cm
+[LASER_LEFT] Step 3: state=occupied distance=9.6 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.624, +0.163) m ray(X,Z)=(+0.561, +0.090) m dX=+6.3 cm dZ=+7.3 cm
+[LASER_LEFT] Step 3: state=confirmed distance=9.3 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.616, +0.166) m ray(X,Z)=(+0.561, +0.090) m dX=+5.4 cm dZ=+7.6 cm
+[LASER_LEFT] Step 3 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): floor (+0.561, +0.099) m, yaw +8.50 deg, pitch -28.96 deg, A=32 deg, B=149 deg.
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): A=32 deg, B=149 deg
+a = 32 and b = 149
+[LASER_RIGHT] Raycast impact (+0.566, +0.105) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 4: state=outside distance=26.2 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.816, -0.016) m ray(X,Z)=(+0.567, -0.098) m dX=+24.9 cm dZ=+8.2 cm
+[LASER_RIGHT] Step 4: state=occupied distance=11.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.649, -0.013) m ray(X,Z)=(+0.567, -0.098) m dX=+8.1 cm dZ=+8.5 cm
+[LASER_RIGHT] Step 4: state=confirmed distance=7.8 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.582, -0.021) m ray(X,Z)=(+0.567, -0.098) m dX=+1.5 cm dZ=+7.7 cm
+[LASER_RIGHT] Step 4 (right foot, gather) reached!
+[LASER_RIGHT] Completed 3+1 steps — returning to user_follow.
+Transitioning to state: 1
+Entering state: user_follow
+[USER_FOLLOW] Distance: 0.66 m (target 1.50 m, bearing -6.3 deg) — lin=-0.09 m/s, ang=-0.11 rad/s.
+[USER_FOLLOW] Distance: 0.67 m (target 1.50 m, bearing -4.9 deg) — lin=-0.09 m/s, ang=-0.09 rad/s.
+[USER_FOLLOW] No legs detected (target_lost) — stopped.
+[USER_FOLLOW] Distance: 0.85 m (target 1.50 m, bearing +13.6 deg) — lin=-0.08 m/s, ang=+0.24 rad/s.
+[USER_FOLLOW] Distance: 0.84 m (target 1.50 m, bearing +4.8 deg) — lin=-0.09 m/s, ang=+0.08 rad/s.
+[USER_FOLLOW] Distance: 0.91 m (target 1.50 m, bearing -1.9 deg) — lin=-0.10 m/s, ang=-0.03 rad/s.
+[USER_FOLLOW] Distance: 1.00 m (target 1.50 m, bearing -1.9 deg) — lin=-0.10 m/s, ang=-0.03 rad/s.
+[USER_FOLLOW] Distance: 1.07 m (target 1.50 m, bearing -0.0 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.18 m (target 1.50 m, bearing +0.0 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.28 m (target 1.50 m, bearing +0.2 deg) — backward (-0.10 m/s).
+[USER_FOLLOW] Distance: 1.39 m (target 1.50 m, bearing +0.2 deg) — backward (-0.05 m/s).
+[USER_FOLLOW] Distance: 1.46 m (target 1.50 m, bearing -0.2 deg) — backward (-0.02 m/s).
+[USER_FOLLOW] Target reached (1.48 m; target 1.50 m, bearing +0.3 deg).
+Transitioning to state: 6
+Entering state: leg_reference_capture
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (1/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (2/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (3/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaging leg reference (4/5 scans)...
+[LEG_REFERENCE_CAPTURE] Averaged 5 scans | Left leg: (+1.486, -0.084) m | Right leg: (+1.472, +0.106) m | Midpoint: (+1.479, +0.011) m (1.479 m, bearing +0.4 deg).
+[LEG_REFERENCE_CAPTURE] On axes (X, Z): Left=(+1.486, +0.095) m | Right=(+1.473, -0.095) m | Mid=(+1.479, -0.000) m.
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 1 (left foot): floor (+1.074, -0.087) m, yaw -5.86 deg, pitch -15.80 deg, A=19 deg, B=134 deg.
+[LASER_LEFT] Step 1 (left foot): A=19 deg, B=134 deg
+a = 19 and b = 134
+[LASER_LEFT] Raycast impact (+1.081, -0.090) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 1: state=outside distance=41.3 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.494, +0.105) m ray(X,Z)=(+1.080, +0.099) m dX=+41.3 cm dZ=+0.6 cm
+[LASER_LEFT] Step 1: state=outside distance=30.4 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.384, +0.119) m ray(X,Z)=(+1.080, +0.099) m dX=+30.3 cm dZ=+2.1 cm
+[LASER_LEFT] Step 1: state=occupied distance=13.0 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.190, +0.169) m ray(X,Z)=(+1.080, +0.099) m dX=+10.9 cm dZ=+7.1 cm
+[LASER_LEFT] Step 1: state=confirmed distance=10.3 cm ellipse=(18.0x10.0 cm) occupied=0.70/0.50 s | leg(X,Z)=(+1.152, +0.173) m ray(X,Z)=(+1.080, +0.099) m dX=+7.1 cm dZ=+7.4 cm
+[LASER_LEFT] Step 1 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 2 (right foot): floor (+0.822, +0.101) m, yaw +5.87 deg, pitch -20.45 deg, A=24 deg, B=146 deg.
+[LASER_RIGHT] Step 2 (right foot): A=24 deg, B=146 deg
+a = 24 and b = 146
+[LASER_RIGHT] Raycast impact (+0.812, +0.102) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 2: state=outside distance=43.2 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+1.157, +0.165) m ray(X,Z)=(+0.812, -0.096) m dX=+34.5 cm dZ=+26.1 cm
+[LASER_RIGHT] Step 2: state=outside distance=13.5 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.920, -0.015) m ray(X,Z)=(+0.812, -0.096) m dX=+10.8 cm dZ=+8.1 cm
+[LASER_RIGHT] Step 2: state=occupied distance=10.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.883, -0.014) m ray(X,Z)=(+0.812, -0.096) m dX=+7.1 cm dZ=+8.2 cm
+[LASER_RIGHT] Step 2: state=confirmed distance=10.6 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.889, -0.022) m ray(X,Z)=(+0.812, -0.096) m dX=+7.6 cm dZ=+7.4 cm
+[LASER_RIGHT] Step 2 (right foot) reached!
+Transitioning to state: 3
+Entering state: laser_aiming_left
+[LASER_LEFT] Step 3 (left foot): floor (+0.574, -0.091) m, yaw -11.53 deg, pitch -28.15 deg, A=31 deg, B=128 deg.
+[LASER_LEFT] Step 3 (left foot): A=31 deg, B=128 deg
+a = 31 and b = 128
+[LASER_LEFT] Raycast impact (+0.583, -0.098) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_LEFT] Step 3: state=outside distance=32.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.879, -0.021) m ray(X,Z)=(+0.583, +0.102) m dX=+29.6 cm dZ=-12.3 cm
+[LASER_LEFT] Step 3: state=occupied distance=7.8 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.645, +0.149) m ray(X,Z)=(+0.583, +0.102) m dX=+6.2 cm dZ=+4.7 cm
+[LASER_LEFT] Step 3: state=confirmed distance=7.4 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.640, +0.149) m ray(X,Z)=(+0.583, +0.102) m dX=+5.7 cm dZ=+4.7 cm
+[LASER_LEFT] Step 3 (left foot) reached!
+Transitioning to state: 4
+Entering state: laser_aiming_right
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): floor (+0.572, +0.100) m, yaw +8.34 deg, pitch -28.45 deg, A=32 deg, B=148 deg.
+[LASER_RIGHT] Step 4 (right foot, gather on line 3): A=32 deg, B=148 deg
+a = 32 and b = 148
+[LASER_RIGHT] Raycast impact (+0.567, +0.095) m — waiting for leg inside ellipse (rx=18.0 cm, rz=10.0 cm, 0.50 s).
+[LASER_RIGHT] Step 4: state=outside distance=26.7 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.642, +0.155) m ray(X,Z)=(+0.568, -0.091) m dX=+7.5 cm dZ=+24.6 cm
+[LASER_RIGHT] Step 4: state=occupied distance=13.1 cm ellipse=(18.0x10.0 cm) occupied=0.00/0.50 s | leg(X,Z)=(+0.679, -0.022) m ray(X,Z)=(+0.568, -0.091) m dX=+11.1 cm dZ=+6.9 cm
+[LASER_RIGHT] Step 4: state=confirmed distance=11.7 cm ellipse=(18.0x10.0 cm) occupied=0.60/0.50 s | leg(X,Z)=(+0.658, -0.016) m ray(X,Z)=(+0.568, -0.091) m dX=+9.0 cm dZ=+7.5 cm
+[LASER_RIGHT] Step 4 (right foot, gather) reached!
+[LASER_RIGHT] Completed 3+1 steps — returning to user_follow.
+Transitioning to state: 1
+Entering state: user_follow
+[USER_FOLLOW] No legs detected (ambiguous_target) — stopped.
+[USER_FOLLOW] No legs detected (ambiguous_target) — stopped.
+[USER_FOLLOW] No legs detected (ambiguous_target) — stopped.
+[USER_FOLLOW] No legs detected (ambiguous_target) — stopped.
+[USER_FOLLOW] Distance: 0.69 m (target 1.50 m, bearing -3.9 deg) — lin=-0.09 m/s, ang=-0.07 rad/s.
+[USER_FOLLOW] Distance: 0.75 m (target 1.50 m, bearing -0.3 deg) — backward (-0.10 m/s).
+^C
+Stop requested (Ctrl+C).
+Robot stopped.

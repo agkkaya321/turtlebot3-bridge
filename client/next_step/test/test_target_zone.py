@@ -75,10 +75,13 @@ class TargetZoneTests(unittest.TestCase):
         # 15 cm laterally (along Z) is outside rz=10 cm.
         self.assertEqual(detector.update(1_200_000_000, [(1.10, 0.05)]).state, "outside")
         # 15 cm along X (shin behind toe) is inside rx=18 cm -> confirms after 0.50 s.
-        self.assertEqual(detector.update(1_400_000_000, [(1.25, -0.10)]).state, "occupied")
+        occupied = detector.update(1_400_000_000, [(1.25, -0.10)])
+        self.assertEqual(occupied.state, "occupied")
+        self.assertAlmostEqual(occupied.normalized_distance, 0.15 / 0.18)
         obs = detector.update(1_900_000_000, [(1.25, -0.10)])
         self.assertTrue(obs.just_confirmed)
         self.assertEqual(obs.state, "confirmed")
+        self.assertAlmostEqual(obs.normalized_distance, 0.15 / 0.18)
 
 
 def leg_scan(tick, left_x, right_x):

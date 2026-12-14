@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import sys
+from time import monotonic
 from urllib.request import ProxyHandler, Request, build_opener
 
 if __package__ in (None, ""):
@@ -33,7 +34,16 @@ from next_step.finite_state_machine.states.user_follow_state import (
 from next_step.leg_detection.lidar import FOOTSTEP_HALF_ANGLE_RAD
 from next_step.main import Main
 from next_step.measurements import DEFAULT_MEASUREMENTS
-from next_step.session_history import SessionHistory
+from next_step.session.history import SessionHistory
+from next_step.session.storage import (
+    DEFAULT_LIVE_PATH,
+    DEFAULT_SESSIONS_PATH,
+    clear_live_session,
+    save_session,
+    write_live_session,
+)
+
+LIVE_SYNC_INTERVAL_S = 1.0
 
 
 def default_ui_url():
@@ -62,6 +72,9 @@ class DemoRobot(Main):
                  step_hold_s=STEP_HOLD_S,
                  steps_per_cycle=3,
                  gather_last_step=True,
+                 persist_sessions=True,
+                 sessions_path=DEFAULT_SESSIONS_PATH,
+                 live_session_path=DEFAULT_LIVE_PATH,
                  **kwargs):
         super().__init__(*args, initial_state=USER_FOLLOW, **kwargs)
 
@@ -76,8 +89,23 @@ class DemoRobot(Main):
         self.step_hold_s = step_hold_s
         self.steps_per_cycle = steps_per_cycle
         self.gather_last_step = gather_last_step
+        self.persist_sessions = persist_sessions
+        self.sessions_path = Path(sessions_path)
+        self.live_session_path = Path(live_session_path)
+        self._last_live_sync = -float("inf")
         self.session_history = SessionHistory()
         self._ui_http = build_opener(ProxyHandler({}))
+
+    def _sync_live_session(self, history=None):
+        """Best-effort write of the active session snapshot for the Health UI."""
+        if not self.persist_sessions:
+            return
+        target = self.session_history if history is None else history
+        try:
+            write_live_session(target, path=self.live_session_path)
+            self._last_live_sync = monotonic()
+        except OSError:
+            pass
 
     def publish_lidar_overlay(self, payload):
         """Best-effort local POST to the UI server (no Wi-Fi/SSH traffic)."""
@@ -97,7 +125,9 @@ class DemoRobot(Main):
             pass
 
     def setup(self):
-        self.session_history = SessionHistory()
+        on_change = self._sync_live_session if self.persist_sessions else None
+        self.session_history = SessionHistory(on_change=on_change)
+        self._sync_live_session(self.session_history)
         self.fsm = FiniteStateMachine(self)
 
         user_follow = self.fsm.states[USER_FOLLOW]
@@ -130,11 +160,25 @@ class DemoRobot(Main):
 
         self.fsm.transition(USER_FOLLOW) # Directly transition to user follow at the beginning
 
+    def loop(self):
+        super().loop()
+        if self.persist_sessions and monotonic() - self._last_live_sync >= LIVE_SYNC_INTERVAL_S:
+            self._sync_live_session(self.session_history)
+
     def run(self):
         try:
             super().run()
         finally:
             self.publish_lidar_overlay({"active": False})
+            if self.persist_sessions:
+                try:
+                    save_session(self.session_history, path=self.sessions_path)
+                except OSError:
+                    pass
+                try:
+                    clear_live_session(path=self.live_session_path)
+                except OSError:
+                    pass
             self.session_history.print_summary()
 
 

@@ -343,6 +343,42 @@ class PostureStateTests(unittest.TestCase):
         self.assertEqual(worker.join.call_count, 2)
         self.assertIsNone(detector._thread)
 
+    def test_posture_state_records_deduplicated_scores_to_session_history(self, _):
+        # Uncalibrated mode: uses forward_lean_score and deduplicates repeated timestamps.
+        robot = Main()
+        state = PostureCheckingState(robot)
+        state.detector = Mock()
+        state.detector.status.return_value = {"present": True, "fresh": True, "error": None}
+        upright = ((0.6, 0.3), (0.4, 0.3), (0.56, 0.6), (0.44, 0.6))  # 100
+        leaned = ((0.6, 0.39), (0.4, 0.39), (0.56, 0.6), (0.44, 0.6))  # 70
+        state.detector.torso_observation.side_effect = [
+            (10.0, upright),
+            (10.0, upright),  # Duplicate timestamp ignored.
+            (10.5, leaned),
+        ]
+        state.loop()
+        state.loop()
+        state.loop()
+        self.assertEqual(robot.session_history.posture_scores, [100.0, 70.0])
+        self.assertAlmostEqual(robot.session_history.average_posture_score, 85.0)
+
+        # Calibrated mode: uses score_against_upright_span and deduplicates repeated timestamps.
+        cal_robot = Main()
+        calibration = Mock()
+        calibration.zero_confirmed = True
+        calibration.reference = (((0.6, 0.3), (0.4, 0.3)), ((0.56, 0.6), (0.44, 0.6)))
+        calibration.detect_user_on_camera.side_effect = [
+            (20.0, upright),
+            (20.0, upright),
+            (20.5, leaned),
+        ]
+        cal_state = PostureCheckingState(cal_robot, calibration)
+        cal_state.loop()
+        cal_state.loop()
+        cal_state.loop()
+        self.assertEqual(cal_robot.session_history.posture_scores, [100.0, 70.0])
+        self.assertAlmostEqual(cal_robot.session_history.average_posture_score, 85.0)
+
 
 if __name__ == "__main__":
     unittest.main()

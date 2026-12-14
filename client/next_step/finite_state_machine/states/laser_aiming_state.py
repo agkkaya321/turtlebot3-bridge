@@ -7,6 +7,7 @@ from ...laser_aiming.footstep_trial import plan_steps
 from ...leg_detection.lidar import FOOTSTEP_HALF_ANGLE_RAD, analyze_scan
 from ...leg_detection.target_zone import TargetZoneDetector
 from ...measurements import LaserAngles, ground_impact, hypothensus
+from ...session.history import classify_step_precision
 
 SCAN_MAX_AGE = 0.5  # Seconds.
 STEP_RADIUS_X_M = 0.18  # Semi-axis along walking axis +X (more ergonomic shin-to-toe capture).
@@ -339,7 +340,15 @@ class LaserAimingState(State):
             if obs.just_confirmed:
                 completed_step = self.step_number
                 gather_label = ", gather" if self.is_gather_step else ""
-                print(f"{self.get_name()} Step {completed_step} ({self.foot} foot{gather_label}) reached!", flush=True)
+                precision_suffix = ""
+                if obs.normalized_distance is not None:
+                    tier, score_pct = classify_step_precision(obs.normalized_distance)
+                    precision_suffix = f" ({tier}, {score_pct:.0f}%)"
+                print(
+                    f"{self.get_name()} Step {completed_step} ({self.foot} foot{gather_label}) "
+                    f"reached!{precision_suffix}",
+                    flush=True,
+                )
                 session_history = getattr(self.robot, "session_history", None) if self.robot is not None else None
                 if session_history is not None:
                     duration_s = 0.0 if self._step_started_at is None else max(0.0, monotonic() - self._step_started_at)
@@ -352,6 +361,7 @@ class LaserAimingState(State):
                         distance_m=distance_m,
                         error_m=error_m,
                         duration_s=duration_s,
+                        normalized_distance=obs.normalized_distance,
                     )
                 if self.calibration is not None:
                     self.calibration.step_index = completed_step + 1

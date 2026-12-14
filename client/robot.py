@@ -1,11 +1,16 @@
 """Dependency-free Python client. Run it on your computer."""
 
+import http.client
+import io
 import json
 import math
+import socket
 import sys
+import threading
 import time
-from urllib.error import HTTPError
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import Request
 
 # Burger manufacturer speed limit; the bridge enforces its own limit (MAX_SPEED_MPS).
 BURGER_MAX_SPEED = 0.22
@@ -46,6 +51,149 @@ class BridgeError(RuntimeError):
         self.code = code
 
 
+class _KeepAliveResponse:
+    """Minimal context-manager response compatible with BridgeClient's urllib usage."""
+
+    def __init__(self, body, status, reason, headers):
+        self._stream = io.BytesIO(body)
+        self.status = status
+        self.reason = reason
+        self.headers = headers
+
+    def read(self, amt=None):
+        return self._stream.read(amt)
+
+    def close(self):
+        self._stream.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
+
+class _KeepAliveOpener:
+    """HTTP/1.1 opener keeping one persistent TCP socket open per (scheme, host, port).
+
+    Reusing one socket avoids opening a new SSH tunnel channel and TCP handshake
+    on every telemetry/velocity/camera request.
+    """
+
+    _RETRYABLE_ON_REUSE = (
+        http.client.RemoteDisconnected,
+        http.client.BadStatusLine,
+        http.client.CannotSendRequest,
+        http.client.ResponseNotReady,
+        BrokenPipeError,
+        ConnectionResetError,
+        ConnectionAbortedError,
+    )
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._connections = {}
+
+    def _connect(self, scheme, host, port, timeout):
+        if scheme == "https":
+            conn = http.client.HTTPSConnection(host, port, timeout=timeout)
+        elif scheme == "http":
+            conn = http.client.HTTPConnection(host, port, timeout=timeout)
+        else:
+            raise ValueError(f"Unsupported URL scheme: {scheme!r}")
+        conn.connect()
+        if conn.sock is not None:
+            try:
+                conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
+        return conn
+
+    def _drop(self, key):
+        conn = self._connections.pop(key, None)
+        if conn is not None:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    def close(self):
+        """Close all cached keep-alive connections."""
+        with self._lock:
+            for key in list(self._connections):
+                self._drop(key)
+
+    def open(self, fullurl, timeout=0.3):
+        if isinstance(fullurl, Request):
+            url = fullurl.full_url
+            method = fullurl.get_method()
+            body = fullurl.data
+            headers = dict(fullurl.header_items())
+        else:
+            url = str(fullurl)
+            method = "GET"
+            body = None
+            headers = {}
+
+        parsed = urlparse(url)
+        scheme = (parsed.scheme or "http").lower()
+        host = parsed.hostname
+        if not host:
+            raise ValueError(f"Invalid URL: {url!r}")
+        port = parsed.port or (443 if scheme == "https" else 80)
+        target = parsed.path or "/"
+        if parsed.query:
+            target = f"{target}?{parsed.query}"
+
+        req_headers = {"Connection": "keep-alive"}
+        req_headers.update(headers)
+        key = (scheme, host, port)
+
+        with self._lock:
+            for attempt in range(2):
+                conn = self._connections.get(key)
+                reused = conn is not None
+                if conn is None:
+                    try:
+                        conn = self._connect(scheme, host, port, timeout)
+                    except http.client.HTTPException as error:
+                        raise URLError(error) from error
+                    self._connections[key] = conn
+                else:
+                    conn.timeout = timeout
+                    if conn.sock is not None:
+                        conn.sock.settimeout(timeout)
+
+                try:
+                    conn.request(method, target, body=body, headers=req_headers)
+                    raw = conn.getresponse()
+                    data = raw.read()
+                    status = raw.status
+                    reason = raw.reason
+                    resp_headers = raw.headers
+                    if raw.will_close:
+                        self._drop(key)
+                    break
+                except self._RETRYABLE_ON_REUSE as error:
+                    self._drop(key)
+                    if reused and attempt == 0:
+                        continue
+                    if isinstance(error, OSError):
+                        raise
+                    raise URLError(error) from error
+                except http.client.HTTPException as error:
+                    self._drop(key)
+                    raise URLError(error) from error
+                except BaseException:
+                    self._drop(key)
+                    raise
+
+        if status >= 400:
+            raise HTTPError(url, status, reason, resp_headers, io.BytesIO(data))
+        return _KeepAliveResponse(data, status, reason, resp_headers)
+
+
 class BridgeClient:
     """Direct access to the bridge HTTP API. To implement behavior, see tb3.Robot."""
 
@@ -53,7 +201,12 @@ class BridgeClient:
         self.url = url.rstrip("/")
         self._linear = 0.0
         self._angular = 0.0
-        self._http = build_opener(ProxyHandler({}))
+        self._http = _KeepAliveOpener()
+
+    def close(self):
+        """Close the persistent HTTP connection if open."""
+        if hasattr(self._http, "close"):
+            self._http.close()
 
     # --- HTTP requests -------------------------------------------------
 
@@ -76,7 +229,10 @@ class BridgeClient:
             with self._http.open(request, timeout=timeout) as response:
                 return json.load(response)
         except HTTPError as error:
-            detail = error.read().decode("utf-8", errors="replace")
+            try:
+                detail = error.read().decode("utf-8", errors="replace")
+            finally:
+                error.close()
             raise BridgeError(error.code, f"Bridge HTTP {error.code} : {detail}") from error
 
     # --- Status -----------------------------------------------------------

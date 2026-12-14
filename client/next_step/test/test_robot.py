@@ -1,12 +1,15 @@
 """Local client tests, without networking, ROS, or motor commands."""
+from email.message import Message
+import http.client
 import io
 import json
 import math
+import socket
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import URLError
 
-from robot import BridgeClient
+from robot import BridgeClient, BridgeError
 
 
 class RobotStatusTests(unittest.TestCase):
@@ -107,6 +110,93 @@ class RobotMotionTests(unittest.TestCase):
         robot.sensor = Mock(return_value={"ranges": ranges, "angle_min": 0.0,
                                           "angle_increment": math.radians(1)})
         self.assertEqual(robot.front_distance(15), 0.5)
+
+
+class KeepAliveTests(unittest.TestCase):
+    def _fake_response(self, status=200, body=b"{}", *, will_close=False, content_type="application/json"):
+        headers = Message()
+        headers["Content-Type"] = content_type
+        resp = Mock()
+        resp.status = status
+        resp.reason = "OK" if status < 400 else "Error"
+        resp.headers = headers
+        resp.will_close = will_close
+        resp.read.return_value = body
+        return resp
+
+    def _fake_connection(self, responses):
+        conn = Mock()
+        conn.sock = Mock()
+        conn.getresponse.side_effect = list(responses)
+        return conn
+
+    def test_reuses_single_connection_updates_timeout_and_enables_nodelay(self):
+        conn = self._fake_connection([
+            self._fake_response(200, json.dumps({"sensors": {}}).encode()),
+            self._fake_response(200, json.dumps({"published_to_ros": True}).encode()),
+        ])
+        client = BridgeClient("http://127.0.0.1:8000")
+        with patch("robot.http.client.HTTPConnection", return_value=conn) as factory:
+            self.assertEqual(client.telemetry(), {"sensors": {}})
+            self.assertEqual(client.velocity(0.05, 0.0), {"published_to_ros": True})
+
+        factory.assert_called_once_with("127.0.0.1", 8000, timeout=1.0)
+        conn.connect.assert_called_once()
+        conn.sock.setsockopt.assert_called_once_with(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        conn.sock.settimeout.assert_called_once_with(0.3)
+        self.assertEqual(conn.request.call_count, 2)
+        self.assertEqual(conn.request.call_args_list[0].kwargs["headers"]["Connection"], "keep-alive")
+        self.assertEqual(conn.request.call_args_list[1].kwargs["headers"]["Connection"], "keep-alive")
+        conn.close.assert_not_called()
+        client.close()
+        conn.close.assert_called_once()
+
+    def test_reconnects_once_when_reused_socket_is_closed_by_server(self):
+        stale = self._fake_connection([
+            self._fake_response(200, json.dumps({"sensors": {}}).encode()),
+            http.client.RemoteDisconnected("Remote end closed connection"),
+        ])
+        fresh = self._fake_connection([
+            self._fake_response(200, json.dumps({"sensors": {"odom": None}}).encode()),
+        ])
+        client = BridgeClient("http://127.0.0.1:8000")
+        with patch("robot.http.client.HTTPConnection", side_effect=[stale, fresh]) as factory:
+            self.assertEqual(client.telemetry(), {"sensors": {}})
+            self.assertEqual(client.telemetry(), {"sensors": {"odom": None}})
+
+        self.assertEqual(factory.call_count, 2)
+        stale.close.assert_called_once()
+        fresh.close.assert_not_called()
+
+    def test_timeout_drops_connection_without_silent_retry(self):
+        conn = self._fake_connection([
+            self._fake_response(200, json.dumps({"sensors": {}}).encode()),
+            TimeoutError("timed out"),
+        ])
+        client = BridgeClient("http://127.0.0.1:8000")
+        with patch("robot.http.client.HTTPConnection", return_value=conn) as factory:
+            client.telemetry()
+            with self.assertRaises(TimeoutError):
+                client.velocity(0.05, 0.0)
+
+        factory.assert_called_once()
+        conn.close.assert_called_once()
+
+    def test_http_errors_become_bridge_error_and_will_close_drops_socket(self):
+        conn = self._fake_connection([
+            self._fake_response(503, b'{"error": "not ready"}', will_close=False),
+            self._fake_response(200, b"ready", will_close=True, content_type="text/plain"),
+        ])
+        client = BridgeClient("http://127.0.0.1:8000")
+        with patch("robot.http.client.HTTPConnection", return_value=conn) as factory:
+            with self.assertRaises(BridgeError) as caught:
+                client.velocity(0.0, 0.0)
+            self.assertEqual(caught.exception.code, 503)
+            # Connection was kept alive after 503, then dropped because second response has will_close=True.
+            self.assertEqual(client.ready(), "ready")
+
+        factory.assert_called_once()
+        conn.close.assert_called_once()
 
 
 if __name__ == "__main__":

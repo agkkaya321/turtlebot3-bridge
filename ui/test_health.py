@@ -38,7 +38,7 @@ class HealthServerTests(unittest.TestCase):
 
             h_live = SessionHistory(clock=lambda: 0.0, session_id="live-1")
             h_live.record_step(foot="right", step_number=1, gather=False, distance_m=0.25,
-                               error_m=0.05, duration_s=2.0, normalized_distance=0.5)
+                               error_m=0.05, duration_s=2.0, normalized_distance=0.72)
             write_live_session(h_live, path=live_path)
 
             handler_cls = health_server.make_handler(

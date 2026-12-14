@@ -365,8 +365,8 @@ class DemoFsmTests(unittest.TestCase):
         self.assertIs(robot.fsm.get_current_state(), left_state)
         self.assertEqual(robot.session_history.step_count, 0)
 
-        # Land in middle sub-ellipse ("Good"): +9 cm along X (0.09 / 0.18 = 0.50 in (1/3, 2/3]).
-        good_pos = (step1_impact[0] + 0.09, step1_impact[1])
+        # Land in middle sub-ellipse ("Good"): +13 cm along X (0.13 / 0.18 = 0.722 in (0.60, 0.85]).
+        good_pos = (step1_impact[0] + 0.13, step1_impact[1])
         for t in (63.0, 63.3, 63.6):
             set_telemetry(robot, legs_scan(good_pos, ref_right, stamp_s=t))
             robot.t = t
@@ -375,12 +375,12 @@ class DemoFsmTests(unittest.TestCase):
         self.assertEqual(robot.session_history.steps[0].precision_tier, "Good")
         self.assertAlmostEqual(robot.session_history.steps[0].precision_score_pct, 75.0)
 
-        # Step 2 lands in outer sub-ellipse ("OK"): +15 cm along X (0.15 / 0.18 = 0.833 in (2/3, 1]).
+        # Step 2 lands in outer sub-ellipse ("OK"): +16.5 cm along X (0.165 / 0.18 = 0.917 in (0.85, 1.0]).
         step2_impact = right_state.raycast_impact_xy
         set_telemetry(robot, legs_scan(good_pos, ref_right, stamp_s=64.0))
         robot.t = 64.0
         robot.loop()
-        ok_pos = (step2_impact[0] + 0.15, step2_impact[1])
+        ok_pos = (step2_impact[0] + 0.165, step2_impact[1])
         for t in (64.2, 64.5, 64.8):
             set_telemetry(robot, legs_scan(good_pos, ok_pos, stamp_s=t))
             robot.t = t

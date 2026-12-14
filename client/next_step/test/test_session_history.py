@@ -45,10 +45,10 @@ class SessionHistoryTests(unittest.TestCase):
 
     def test_precision_sub_ellipse_boundaries_and_no_missed_tier(self):
         self.assertEqual(classify_step_precision(0.0), ("Perfect", 100.0))
-        self.assertEqual(classify_step_precision(1.0 / 3.0), ("Perfect", 100.0))
-        self.assertEqual(classify_step_precision(1.0 / 3.0 + 1e-6), ("Good", 75.0))
-        self.assertEqual(classify_step_precision(2.0 / 3.0), ("Good", 75.0))
-        self.assertEqual(classify_step_precision(2.0 / 3.0 + 1e-6), ("OK", 50.0))
+        self.assertEqual(classify_step_precision(0.60), ("Perfect", 100.0))
+        self.assertEqual(classify_step_precision(0.60 + 1e-6), ("Good", 75.0))
+        self.assertEqual(classify_step_precision(0.85), ("Good", 75.0))
+        self.assertEqual(classify_step_precision(0.85 + 1e-6), ("OK", 50.0))
         self.assertEqual(classify_step_precision(1.0), ("OK", 50.0))
         # Confirmed steps cannot be missed even with floating-point rounding at the outer edge.
         self.assertEqual(classify_step_precision(1.0 + 1e-9), ("OK", 50.0))
@@ -63,19 +63,19 @@ class SessionHistoryTests(unittest.TestCase):
 
         s1 = history.record_step(
             foot="left", step_number=1, gather=False, distance_m=0.25, error_m=0.02,
-            duration_s=1.5, normalized_distance=0.15,
+            duration_s=1.5, normalized_distance=0.45,
         )
         s2 = history.record_step(
             foot="right", step_number=2, gather=False, distance_m=0.25, error_m=0.06,
-            duration_s=2.5, normalized_distance=0.50,
+            duration_s=2.5, normalized_distance=0.72,
         )
         s3 = history.record_step(
             foot="left", step_number=3, gather=False, distance_m=0.25, error_m=0.04,
-            duration_s=2.0, normalized_distance=0.30,
+            duration_s=2.0, normalized_distance=0.55,
         )
         s4 = history.record_step(
             foot="right", step_number=4, gather=True, distance_m=0.0, error_m=0.08,
-            duration_s=2.0, normalized_distance=0.85,
+            duration_s=2.0, normalized_distance=0.92,
         )
         history.record_posture_score(90)
         history.record_posture_score(80)
@@ -147,9 +147,9 @@ class SessionStorageTests(unittest.TestCase):
             t1 = [0.0]
             h1 = SessionHistory(clock=lambda: t1[0], session_id="s1", started_at_iso="2026-12-14T09:00:00+00:00")
             h1.record_step(foot="left", step_number=1, gather=False, distance_m=0.25,
-                           error_m=0.02, duration_s=1.5, normalized_distance=0.20)
+                           error_m=0.02, duration_s=1.5, normalized_distance=0.40)
             h1.record_step(foot="right", step_number=2, gather=False, distance_m=0.25,
-                           error_m=0.06, duration_s=2.0, normalized_distance=0.50)
+                           error_m=0.06, duration_s=2.0, normalized_distance=0.72)
             h1.record_posture_score(80)
             h1.record_posture_score(90)
             t1[0] = 10.0
@@ -165,7 +165,7 @@ class SessionStorageTests(unittest.TestCase):
                 on_change=lambda hist: events.append(hist.step_count),
             )
             h_live.record_step(foot="left", step_number=1, gather=False, distance_m=0.25,
-                               error_m=0.10, duration_s=2.5, normalized_distance=0.80)
+                               error_m=0.10, duration_s=2.5, normalized_distance=0.92)
             h_live.record_posture_score(100)
             t2[0] = 105.0
             self.assertEqual(events, [1, 1])

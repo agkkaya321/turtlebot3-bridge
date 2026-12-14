@@ -7,7 +7,8 @@ from time import monotonic
 import uuid
 
 # Concentric sub-ellipse scale factors inside the outer foot-detection ellipse (normalized <= 1.0).
-SUB_ELLIPSE_SCALES: tuple[float, float, float] = (1.0 / 3.0, 2.0 / 3.0, 1.0)
+# Roughly equal-area rings (0.60 -> 36% area, 0.85 -> 36% area, 1.00 -> 28% area) sized for LiDAR shin offsets.
+SUB_ELLIPSE_SCALES: tuple[float, float, float] = (0.60, 0.85, 1.0)
 
 # Fixed precision tiers: every confirmed step lands in one of these three sub-ellipses (never missed).
 PRECISION_TIERS: tuple[tuple[str, float, float], ...] = (

@@ -9,6 +9,7 @@ from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
 from next_step.demo import DemoRobot
+from next_step.demo_fast import FastDemoRobot
 from next_step.session.storage import load_live_session, load_sessions
 from next_step.finite_state_machine.fsm import LASER_AIMING_LEFT, LASER_AIMING_RIGHT, USER_FOLLOW
 from next_step.finite_state_machine.states.calibration_state import REFERENCE_CAPTURE
@@ -461,6 +462,101 @@ class DemoSessionSummaryTests(unittest.TestCase):
             self.assertFalse(saved[0]["live"])
             self.assertEqual(saved[0]["step_count"], 1)
             self.assertAlmostEqual(saved[0]["total_distance_m"], 0.25)
+
+
+@patch("builtins.print")
+class FastDemoTests(unittest.TestCase):
+    def test_step_by_step_fast_demo_alternates_left_and_right_with_short_backups(self, _):
+        robot = FastDemoRobot(
+            ui_url=None,
+            measurements=Measurements(person_distance_m=1.5),
+            persist_sessions=False,
+        )
+        robot.bridge = Mock(spec=["move_servo", "stop", "velocity", "telemetry"])
+        robot.bridge.move_servo.side_effect = lambda a, b, wait=True: {
+            axis: {"c": val, "p": val, "ok": True} for axis, val in (("a", a), ("b", b))
+        }
+        robot.overlays = []
+        robot.publish_lidar_overlay = lambda payload: robot.overlays.append(payload)
+        robot.setup()
+
+        user_follow = robot.fsm.states[USER_FOLLOW]
+        left_state = robot.fsm.states[LASER_AIMING_LEFT]
+        right_state = robot.fsm.states[LASER_AIMING_RIGHT]
+        self.assertEqual(user_follow.linear_gain, 1.2)
+        self.assertEqual(user_follow.window_size, 3)
+
+        # 1. Start 25 cm too close -> fast backup uses higher linear_gain (clamped to wheel limit 0.18).
+        robot._telemetry = {
+            "sensors": {
+                "scan": {"data": legs_scan((1.25, -0.10), (1.25, 0.10), stamp_s=0.2), "age_ms": 0},
+                "odom": {"data": {"linear_mps": 0.0, "angular_rad_s": 0.0}, "age_ms": 0},
+            },
+            "limits": {"wheel_mps": 0.18},
+        }
+        robot.t = 0.2
+        robot.loop()
+        self.assertAlmostEqual(robot.command[0], -0.18)
+
+        # 2. Reach 1.50 m and hold 2 cycles -> REFERENCE_CAPTURE -> 2 scans -> LASER_AIMING_LEFT.
+        user_follow.distance_measurements.clear()
+        user_follow.bearing_measurements.clear()
+        ref_left, ref_right = (1.50, -0.10), (1.50, 0.10)
+        set_telemetry(robot, legs_scan(ref_left, ref_right, stamp_s=1.0), linear_mps=0.0)
+        for idx in range(2):
+            robot.t = 1.0 + idx * 0.2
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[REFERENCE_CAPTURE])
+
+        for idx in range(2):
+            set_telemetry(robot, legs_scan(ref_left, ref_right, stamp_s=1.6 + idx * 0.2), linear_mps=0.0)
+            robot.t = 1.6 + idx * 0.2
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), left_state)
+        self.assertFalse(left_state.is_gather_step)
+
+        # 3. Left foot steps onto Step 1 raycast and holds 0.30 s -> immediately returns to USER_FOLLOW!
+        step1_impact = left_state.raycast_impact_xy
+        set_telemetry(robot, legs_scan(ref_left, ref_right, stamp_s=2.0))
+        robot.t = 2.0
+        robot.loop()
+        for dt in (2.2, 2.4, 2.6):
+            set_telemetry(robot, legs_scan(step1_impact, ref_right, stamp_s=dt))
+            robot.t = dt
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), user_follow)
+        self.assertEqual(robot.session_history.step_count, 1)
+        self.assertFalse(robot.session_history.steps[0].gather)
+
+        # 4. Short backup (~25 cm) with staggered legs (left 25 cm ahead of right):
+        #    midpoint at 1.50 m -> REFERENCE_CAPTURE (2 scans) -> LASER_AIMING_RIGHT!
+        staggered_left, staggered_right = (1.375, -0.10), (1.625, 0.10)
+        set_telemetry(robot, legs_scan(staggered_left, staggered_right, stamp_s=3.0), linear_mps=0.0)
+        for idx in range(2):
+            robot.t = 3.0 + idx * 0.2
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), robot.fsm.states[REFERENCE_CAPTURE])
+
+        for idx in range(2):
+            set_telemetry(robot, legs_scan(staggered_left, staggered_right, stamp_s=3.6 + idx * 0.2), linear_mps=0.0)
+            robot.t = 3.6 + idx * 0.2
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), right_state)
+
+        # 5. Right foot reaches Step 2 -> returns to USER_FOLLOW and queues LASER_AIMING_LEFT next.
+        step2_impact = right_state.raycast_impact_xy
+        set_telemetry(robot, legs_scan(staggered_left, staggered_right, stamp_s=4.0))
+        robot.t = 4.0
+        robot.loop()
+        for dt in (4.2, 4.4, 4.6):
+            set_telemetry(robot, legs_scan(staggered_left, step2_impact, stamp_s=dt))
+            robot.t = dt
+            robot.loop()
+        self.assertIs(robot.fsm.get_current_state(), user_follow)
+        self.assertEqual(robot.fsm.calibration.next_laser_state, LASER_AIMING_LEFT)
+        self.assertEqual(robot.session_history.step_count, 2)
+        self.assertAlmostEqual(robot.session_history.total_distance_m, 0.50)
+        self.assertTrue(all(not step.gather for step in robot.session_history.steps))
 
 
 if __name__ == "__main__":

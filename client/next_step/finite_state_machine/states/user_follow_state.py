@@ -24,17 +24,21 @@ class UserFollowState(State):
                  distance_tolerance_m=DISTANCE_TOLERANCE_M,
                  angle_tolerance_rad=ANGLE_TOLERANCE_RAD,
                  center_heading=False,
+                 linear_gain=REACTIVITY_CONSTANT,
                  angular_gain=ANGULAR_GAIN,
-                 stable_cycles=STABLE_CYCLES
+                 stable_cycles=STABLE_CYCLES,
+                 window_size=SLIDING_WINDOW_SIZE
                  ):
         super().__init__("user_follow", robot)
-        self.distance_measurements = deque(maxlen=SLIDING_WINDOW_SIZE)
-        self.bearing_measurements = deque(maxlen=SLIDING_WINDOW_SIZE)
+        self.window_size = max(1, int(window_size))
+        self.distance_measurements = deque(maxlen=self.window_size)
+        self.bearing_measurements = deque(maxlen=self.window_size)
         self.tracker = TargetTracker()
         self.next_state = next_state
         self.distance_tolerance_m = distance_tolerance_m
         self.angle_tolerance_rad = angle_tolerance_rad
         self.center_heading = center_heading
+        self.linear_gain = linear_gain
         self.angular_gain = angular_gain
         self.stable_cycles = stable_cycles
         self.target = None
@@ -103,11 +107,11 @@ class UserFollowState(State):
 
         self.r = self.manhattan_distance(*self.target)
         self.distance_measurements.append(self.r)
-        self.r_smooth = self.compute_sliding_window(self.distance_measurements)
+        self.r_smooth = self.compute_sliding_window(self.distance_measurements, self.window_size)
 
         self.bearing = math.atan2(self.target[1], self.target[0])
         self.bearing_measurements.append(self.bearing)
-        self.bearing_smooth = self.compute_sliding_window(self.bearing_measurements)
+        self.bearing_smooth = self.compute_sliding_window(self.bearing_measurements, self.window_size)
 
         distance_ok = abs(self.r_smooth - self.measurements.person_distance_m) <= self.distance_tolerance_m
         rotation_ok = (not self.center_heading) or (abs(self.bearing_smooth) <= self.angle_tolerance_rad)
@@ -195,9 +199,9 @@ class UserFollowState(State):
         return polar_to_cartesian(r, theta)
 
     @staticmethod
-    def compute_sliding_window(array) -> float:
+    def compute_sliding_window(array, window_size=SLIDING_WINDOW_SIZE) -> float:
         """Average the latest values; use a partial window during startup."""
-        values = list(array)[-SLIDING_WINDOW_SIZE:]
+        values = list(array)[-window_size:]
         return sum(values) / len(values) if values else 0.0
 
     def adapt_speed(self):
@@ -205,5 +209,5 @@ class UserFollowState(State):
         if not self.distance_measurements:
             return 0.0
 
-        r_smooth = self.compute_sliding_window(self.distance_measurements)
-        return REACTIVITY_CONSTANT * (r_smooth - self.measurements.person_distance_m)
+        r_smooth = self.compute_sliding_window(self.distance_measurements, self.window_size)
+        return self.linear_gain * (r_smooth - self.measurements.person_distance_m)
